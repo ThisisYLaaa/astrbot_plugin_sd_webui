@@ -1,0 +1,2381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SD WebUI 管理台</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="icon" type="image/svg+xml" href="/api/plugins/astrbot_plugin_sd_webui/favicon.svg">
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          bg: '#0b0d12',
+          surface: '#11141b',
+          surface2: '#161a23',
+          line: '#22262f',
+          text: '#e6e9ef',
+          muted: '#8b94a7',
+          accent: '#4f8ef7',
+          accent2: '#7c5cff',
+          ok: '#2f9e44',
+          warn: '#f08c00',
+          err: '#e03131',
+          pink: '#d6336c',
+        },
+        fontFamily: {
+          sans: ['-apple-system', 'Segoe UI', 'Microsoft YaHei', 'sans-serif'],
+          mono: ['Consolas', 'Monaco', 'monospace'],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  html, body { background:#0b0d12; color:#e6e9ef; min-height:100vh; }
+  body { font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+
+  /* ============ 流畅动画 ============ */
+  @keyframes fadeUp { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+  @keyframes slideIn { from { opacity:0; transform:translateX(-6px); } to { opacity:1; transform:translateX(0); } }
+  @keyframes pulse-soft { 0%,100% { opacity:1; } 50% { opacity:.5; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes shimmer { 0% { background-position: -1000px 0; } 100% { background-position: 1000px 0; } }
+  .anim-in { animation: fadeUp .35s cubic-bezier(.16,1,.3,1) both; }
+  .anim-slide { animation: slideIn .3s cubic-bezier(.16,1,.3,1) both; }
+  .anim-pulse { animation: pulse-soft 1.6s ease-in-out infinite; }
+  .spinner { display:inline-block; width:18px; height:18px; border:2px solid rgba(255,255,255,.15);
+    border-top-color:#4f8ef7; border-radius:50%; animation: spin .7s linear infinite; }
+
+  /* 语义色（对应 tailwind.config 里的颜色） */
+  .text-muted { color:#8b94a7 !important; }
+  .text-accent { color:#4f8ef7 !important; }
+  .text-ok { color:#51cf66 !important; }
+  .text-warn { color:#f08c00 !important; }
+  .text-err { color:#e03131 !important; }
+  .log-line { white-space: pre-wrap; word-break: break-all; }
+
+  /* ============ 布局 ============ */
+  .tile { transition: transform .2s cubic-bezier(.16,1,.3,1), border-color .2s, background .2s; cursor:pointer; }
+  .tile:hover { transform: translateY(-2px); border-color: rgba(79,142,247,.5); }
+  .tile.active { border-color: #4f8ef7; background: rgba(79,142,247,.08); }
+
+  .cc { transition: transform .18s cubic-bezier(.16,1,.3,1), border-color .18s; }
+  .cc:hover { transform: translateY(-2px); border-color: rgba(79,142,247,.4); }
+
+  /* ============ 徽章 ============ */
+  .badge { display:inline-flex; align-items:center; gap:4px; font-size:11px; padding:2px 8px;
+    border-radius:999px; border:1px solid rgba(139,148,167,.3); line-height:1.4; white-space:nowrap; }
+  .badge .dot { width:6px; height:6px; border-radius:50%; background:currentColor; }
+  .badge.ok { color:#51cf66; border-color: rgba(47,158,68,.4); background: rgba(47,158,68,.08); }
+  .badge.warn { color:#ffa94d; border-color: rgba(240,140,0,.4); background: rgba(240,140,0,.08); }
+  .badge.err { color:#ff6b6b; border-color: rgba(224,49,49,.4); background: rgba(224,49,49,.08); }
+  .badge.accent { color:#74c0fc; border-color: rgba(79,142,247,.4); background: rgba(79,142,247,.08); }
+  .badge.pink { color:#f06595; border-color: rgba(214,51,108,.4); background: rgba(214,51,108,.08); }
+  .badge.muted { color:#8b94a7; }
+
+  /* ============ 输入控件 ============ */
+  .inp { background:#161a23; border:1px solid #22262f; color:#e6e9ef; border-radius:8px;
+    padding:8px 12px; font-size:13px; outline:none; transition:border-color .15s, box-shadow .15s;
+    font-family: inherit; width:100%; }
+  .inp:focus { border-color:#4f8ef7; box-shadow:0 0 0 3px rgba(79,142,247,.15); }
+  textarea.inp { resize:vertical; min-height:64px; font-family: Consolas, Monaco, monospace; }
+
+  .btn { padding:8px 14px; font-size:13px; border-radius:8px; cursor:pointer; font-family:inherit;
+    border:1px solid transparent; transition: transform .1s, opacity .15s, background .15s; }
+  .btn:active { transform: scale(.98); }
+  .btn-primary { background:#4f8ef7; color:#fff; }
+  .btn-primary:hover { background:#3b7ef0; }
+  .btn-ghost { background:transparent; border-color:#22262f; color:#8b94a7; }
+  .btn-ghost:hover { border-color:#4f8ef7; color:#e6e9ef; }
+  .btn-danger { background:transparent; border-color: rgba(224,49,49,.4); color:#ff6b6b; }
+  .btn-danger:hover { background: rgba(224,49,49,.15); }
+  .btn-ok { background:linear-gradient(135deg,#2f9e44,#10b981); color:#fff; }
+  .btn-ok:hover { opacity:.9; }
+  .btn-sm { padding:5px 10px; font-size:12px; }
+
+  /* ============ Modal ============ */
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.65); z-index:50; display:none;
+    align-items:flex-start; justify-content:center; overflow-y:auto; padding:32px 16px; backdrop-filter: blur(4px); }
+  .overlay.show { display:flex; animation: fadeUp .2s; }
+  .modal { background:#11141b; border:1px solid #22262f; border-radius:14px; width:100%;
+    max-width:820px; padding:24px; margin:auto; animation: fadeUp .3s cubic-bezier(.16,1,.3,1); }
+  .modal.narrow { max-width:520px; }
+  .modal.wide { max-width:960px; }
+
+  /* ============ Civitai 搜索卡片 / 画廊 ============ */
+  .civ-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(178px, 1fr));
+    gap:12px; max-height:64vh; overflow-y:auto; padding:2px; }
+  .civ-card { overflow:hidden; cursor:pointer; display:flex; flex-direction:column; }
+  .civ-thumb-wrap { aspect-ratio:3/4; background:#0c0e13; overflow:hidden; }
+  .civ-thumb { width:100%; height:100%; object-fit:cover; display:block;
+    transition: transform .35s cubic-bezier(.16,1,.3,1), opacity .3s; opacity:0; }
+  .civ-thumb.loaded { opacity:1; }
+  .civ-card:hover .civ-thumb { transform:scale(1.06); }
+  .civ-thumb-empty { display:flex; align-items:center; justify-content:center; color:#3a4150; font-size:28px; }
+  .civ-card-b { padding:10px 12px 12px; display:flex; flex-direction:column; gap:6px; }
+  .civ-name { font-size:12.5px; font-weight:600; line-height:1.35; display:-webkit-box;
+    -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; min-height:34px; }
+  .civ-badges { display:flex; flex-wrap:wrap; gap:4px; }
+  .civ-stats-row { display:flex; gap:10px; font-size:11px; color:#8b94a7; }
+  .civ-stat { display:inline-flex; align-items:center; gap:3px; }
+  .civ-local-hint { font-size:10.5px; color:#51cf66; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis; }
+  .civ-gallery { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; margin-bottom:14px; }
+  .civ-gallery img { height:180px; border-radius:10px; cursor:zoom-in; object-fit:cover;
+    transition: transform .2s; background:#0c0e13; }
+  .civ-gallery img:hover { transform:translateY(-2px); }
+  .civ-stat-block { display:grid; grid-template-columns:repeat(5, 1fr); gap:8px; margin-bottom:14px; }
+  .civ-stat-cell { background:#161a23; border:1px solid #22262f; border-radius:10px;
+    padding:8px 10px; text-align:center; }
+  .civ-stat-cell b { display:block; font-size:15px; color:#dbe2ee; }
+  .civ-stat-cell span { font-size:10.5px; color:#8b94a7; }
+
+  /* ============ 表格 ============ */
+  .tbl { width:100%; border-collapse: collapse; font-size:13px; }
+  .tbl th { text-align:left; color:#8b94a7; font-weight:500; font-size:11px; text-transform:uppercase;
+    letter-spacing:.5px; padding:8px 12px; border-bottom:1px solid #22262f; }
+  .tbl td { padding:10px 12px; border-bottom:1px solid #1a1d24; vertical-align:top; }
+  .tbl tr:hover td { background: rgba(79,142,247,.04); }
+  /* 可排序表头 */
+  .th-sort { cursor:pointer; user-select:none; white-space:nowrap; }
+  .th-sort:hover { color:#e6e9ef; }
+
+  /* ============ 面板 ============ */
+  .panel { background:#11141b; border:1px solid #22262f; border-radius:12px; }
+  .panel-h { padding:14px 18px; border-bottom:1px solid #22262f; font-size:14px; font-weight:600;
+    display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .panel-b { padding:16px 18px; }
+
+  /* ============ Tab 栏 ============ */
+  .tabs { display:flex; gap:4px; background:#161a23; border:1px solid #22262f; border-radius:10px; padding:4px; }
+  .tab { padding:7px 14px; font-size:13px; border-radius:7px; background:transparent; border:none;
+    color:#8b94a7; cursor:pointer; font-family:inherit; transition: background .15s, color .15s; }
+  .tab:hover { color:#e6e9ef; }
+  .tab.active { background:#4f8ef7; color:#fff; }
+
+  /* ============ 空/加载 ============ */
+  .empty { text-align:center; padding:48px 16px; color:#8b94a7; font-size:13px; }
+
+  /* ============ 滚动条 ============ */
+  ::-webkit-scrollbar { width:8px; height:8px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:#22262f; border-radius:4px; }
+  ::-webkit-scrollbar-thumb:hover { background:#2b303b; }
+</style>
+</head>
+<body class="p-6">
+
+<div class="max-w-7xl mx-auto">
+  <!-- ============ Header ============ -->
+  <header class="flex items-center justify-between mb-6 flex-wrap gap-3 anim-in">
+    <div>
+      <h1 class="text-2xl font-bold tracking-tight flex items-center gap-2">
+        <span class="bg-gradient-to-br from-accent to-accent2 bg-clip-text text-transparent">SD WebUI 管理台</span>
+      </h1>
+      <p class="text-muted text-xs mt-1">LoRA 配置 · 版本检查 · 本地扫描 · AI 元信息</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <button class="btn btn-ghost btn-sm" onclick="loadCurrentTab()">↻ 刷新</button>
+      <span id="global-clock" class="text-muted text-xs font-mono"></span>
+    </div>
+  </header>
+
+  <!-- ============ Tab 栏 ============ -->
+  <nav class="tabs mb-6 anim-in" style="animation-delay:.05s">
+    <button class="tab active" data-tab="lora">📚 LoRA 管理</button>
+    <button class="tab" data-tab="updates">🔔 版本检查</button>
+    <button class="tab" data-tab="ai">🤖 AI 元信息</button>
+    <button class="tab" data-tab="settings">⚙️ 设置</button>
+    <button class="tab" data-tab="styles">🎨 画风配方</button>
+    <button class="tab" data-tab="couple">👥 双人测试</button>
+  </nav>
+
+  <!-- ============ Views ============ -->
+  <main id="view-root">
+    <!-- LoRA 管理视图 -->
+    <section id="view-lora" class="view">
+      <div id="lora-list-shell">
+        <div class="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 mb-6">
+          <div class="panel tile" data-filter="all">
+          <div class="panel-b text-center">
+            <div class="text-2xl font-bold text-accent" id="stat-total">0</div>
+            <div class="text-muted text-xs mt-1">全部</div>
+          </div>
+        </div>
+        <div class="panel tile" data-filter="character">
+          <div class="panel-b text-center">
+            <div class="text-2xl font-bold text-pink" id="stat-char">0</div>
+            <div class="text-muted text-xs mt-1">角色 LoRA</div>
+          </div>
+        </div>
+        <div class="panel tile" data-filter="style">
+          <div class="panel-b text-center">
+            <div class="text-2xl font-bold text-accent2" id="stat-style">0</div>
+            <div class="text-muted text-xs mt-1">画风 LoRA</div>
+          </div>
+        </div>
+        <div class="panel tile" data-filter="base">
+          <div class="panel-b text-center">
+            <div class="text-2xl font-bold text-ok" id="stat-base">0</div>
+            <div class="text-muted text-xs mt-1">底模</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel mb-4">
+        <div class="panel-b flex gap-3 flex-wrap items-center">
+          <input class="inp" style="max-width:280px" placeholder="🔍 搜索名称 / 文件名 / 标签…"
+                 id="lora-search" oninput="onLoraSearch()">
+          <span class="text-xs text-muted" id="lora-count"></span>
+          <div class="flex gap-2 ml-auto items-center">
+            <div class="tabs" id="view-toggle-lora" title="切换显示方式">
+              <button class="tab" data-view="card" onclick="setUiView('lora','card')">▦ 卡片</button>
+              <button class="tab" data-view="list" onclick="setUiView('lora','list')">☰ 列表</button>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="openCreateModal()">+ 新建配置</button>
+            <button class="btn btn-ghost btn-sm" onclick="openCivSearch()">🔎 Civitai 搜索</button>
+            <button class="btn btn-ghost btn-sm" onclick="openConfigModal()">⚙️ 全局</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="lora-content" class="anim-in"></div>
+      <div class="text-xs text-muted mt-4 leading-relaxed">
+        提示：卡片上的强度/服装数来自详情 JSON；若 AI 元信息任务里未填写强度，AI 会按 0.8 兜底；可在「AI 元信息」页对缺描述的模型重新跑一次规格化。
+      </div>
+      </div>
+      <section id="lora-detail" class="hidden anim-in"></section>
+    </section>
+
+    <!-- 画风配方视图 -->
+    <section id="view-styles" class="view hidden">
+      <div class="panel mb-4">
+        <div class="panel-b flex gap-3 flex-wrap items-center">
+          <input class="inp" style="max-width:280px" placeholder="🔍 搜索名称 / id / 提示词…"
+                 id="style-search" oninput="renderStylePrompts()">
+          <span class="text-xs text-muted" id="style-count"></span>
+          <div class="flex gap-2 ml-auto items-center">
+            <button class="btn btn-primary btn-sm" onclick="openStylePromptEditor(-1)">+ 新建配方</button>
+            <button class="btn btn-ghost btn-sm" onclick="loadStylePrompts(true)">↻ 重新读取</button>
+          </div>
+        </div>
+      </div>
+      <div class="text-xs text-muted mb-3 leading-relaxed">
+        画风配方 = 一整套「底模 + LoRA + 提示词」的组合建议，AI 出图时会读它来挑画风（存在
+        <code class="text-accent">lora_config.json → style_prompts</code>，保存即生效，不用重启）。
+        编辑时右侧会列出本地底模 / 画风 LoRA / 角色 LoRA 的元数据，点蓝色链接直接插入提示词。
+      </div>
+      <div id="style-prompts-content" class="anim-in space-y-3"></div>
+    </section>
+
+    <!-- 版本检查视图 -->
+    <section id="view-updates" class="view hidden">
+      <div class="flex items-center justify-between mb-4 flex-wrap gap-3">
+        <p class="text-muted text-sm">检查收藏的模型是否有新版本，可一键下载并让 AI 重写元信息（下载后会直接替换同内容的旧版本文件；可在插件配置里改成保留备份）</p>
+        <div class="flex gap-2 items-center">
+          <div class="tabs" id="view-toggle-updates" title="切换显示方式">
+            <button class="tab" data-view="card" onclick="setUiView('updates','card')">▦ 卡片</button>
+            <button class="tab" data-view="list" onclick="setUiView('updates','list')">☰ 列表</button>
+          </div>
+          <button class="btn btn-ghost btn-sm" onclick="scanLocalModels()">🔍 扫描本地模型</button>
+          <button class="btn btn-ghost btn-sm" onclick="checkUpdates(true)">🔄 重新检查</button>
+          <button class="btn btn-primary btn-sm" onclick="downloadAllUpdates()" id="btn-download-all">⬇ 下载全部新版本</button>
+        </div>
+      </div>
+      <!-- 下载任务进度面板 -->
+      <div class="panel mb-4" id="dl-panel" style="display:none">
+        <div class="panel-h flex items-center justify-between">
+          <span class="flex items-center gap-2">📥 下载任务
+            <span class="badge muted" id="dl-badge">排队中</span>
+            <span class="text-xs text-muted" id="dl-batch"></span>
+          </span>
+          <div class="flex items-center gap-2">
+            <button class="btn btn-ghost btn-xs" onclick="dlHide()">隐藏</button>
+          </div>
+        </div>
+        <div class="panel-b space-y-2">
+          <div class="flex items-center justify-between text-sm gap-3">
+            <span id="dl-name" class="font-medium truncate"></span>
+            <span id="dl-pct" class="font-mono text-accent whitespace-nowrap"></span>
+          </div>
+          <div class="w-full h-2 bg-bg border border-line rounded-full overflow-hidden">
+            <div id="dl-bar" class="h-full bg-accent transition-all" style="width:0%"></div>
+          </div>
+          <div class="flex items-center justify-between text-xs text-muted font-mono gap-3">
+            <span id="dl-meta"></span><span id="dl-eta" class="whitespace-nowrap"></span>
+          </div>
+          <div id="dl-stage" class="text-xs text-muted"></div>
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-muted">任务日志</span>
+            <button class="btn btn-ghost btn-xs" id="dl-cancel" onclick="dlCancel()">✕ 取消下载</button>
+          </div>
+          <div id="dl-log" class="bg-bg border border-line rounded-lg p-2 h-28 overflow-y-auto text-xs font-mono leading-relaxed whitespace-pre-wrap"></div>
+          <div id="dl-ai" class="text-xs text-muted hidden"></div>
+        </div>
+      </div>
+      <div id="updates-content" class="anim-in"></div>
+      <div id="updates-ea" class="anim-in"></div>
+      <div id="updates-variants" class="anim-in"></div>
+      <!-- 操作日志窗口 -->
+      <div class="panel mt-4">
+        <div class="panel-h flex items-center justify-between">
+          <span>📋 操作日志</span>
+          <div class="flex items-center gap-3">
+            <span class="text-xs text-muted" id="oplog-count"></span>
+            <button class="btn btn-ghost btn-xs" onclick="clearOpLog()">清空</button>
+            <button class="btn btn-ghost btn-xs" onclick="toggleOpLogFollow()" id="oplog-follow-btn">⏸ 暂停滚动</button>
+          </div>
+        </div>
+        <div class="panel-b">
+          <div id="oplog" class="bg-bg border border-line rounded-lg p-3 h-40 overflow-y-auto text-xs font-mono leading-relaxed"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- AI 元信息视图 -->
+    <section id="view-ai" class="view hidden">
+      <div class="grid md:grid-cols-3 gap-4 mb-4">
+        <div class="panel">
+          <div class="panel-h">AI 任务</div>
+          <div class="panel-b space-y-3">
+            <div>
+              <label class="text-xs text-muted uppercase tracking-wide">模型选择</label>
+              <select class="inp mt-1" id="ai-scope">
+                <option value="base">底模规格化</option>
+                <option value="character">角色 LoRA 规格化</option>
+                <option value="model_update">版本更新重写</option>
+              </select>
+            </div>
+            <div id="ai-update-target" class="hidden">
+              <label class="text-xs text-muted uppercase tracking-wide">模型 ID</label>
+              <input class="inp mt-1" id="ai-model-id" placeholder="civitai model_id">
+            </div>
+            <div class="flex gap-2">
+              <button class="btn btn-primary btn-sm flex-1" onclick="runAiTask()">▶ 启动</button>
+              <button class="btn btn-danger btn-sm" onclick="stopAiTask()">■ 停止</button>
+            </div>
+          </div>
+        </div>
+        <div class="panel md:col-span-2">
+          <div class="panel-h">任务状态</div>
+          <div class="panel-b">
+            <div id="ai-status" class="text-sm text-muted">空闲</div>
+            <div id="ai-log" class="mt-3 bg-bg border border-line rounded-lg p-3 max-h-80 overflow-y-auto text-xs font-mono leading-relaxed"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 设置视图 -->
+    <section id="view-settings" class="view hidden">
+      <div class="panel max-w-2xl">
+        <div class="panel-h">AI 元信息设置</div>
+        <div class="panel-b space-y-4">
+          <p class="text-muted text-xs">模型来源：插件配置里的「AI 元信息模型」（AstrBot Provider 下拉）。留空则用当前会话模型。</p>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs text-muted">Provider / Base URL（只读）</label>
+              <input class="inp mt-1" id="cfg-base-url" readonly title="由 AstrBot Provider 决定，不可在此编辑">
+            </div>
+            <div>
+              <label class="text-xs text-muted">Model（只读）</label>
+              <input class="inp mt-1" id="cfg-model" readonly title="由 AstrBot Provider 决定，不可在此编辑">
+            </div>
+            <div>
+              <label class="text-xs text-muted">Max Tokens</label>
+              <input class="inp mt-1" id="cfg-max-tokens" type="number">
+            </div>
+          </div>
+          <div>
+            <label class="text-xs text-muted">System Prompt</label>
+            <textarea class="inp mt-1" id="cfg-system-prompt" rows="6"></textarea>
+          </div>
+          <div class="flex justify-end">
+            <button class="btn btn-ok btn-sm" onclick="saveAiSettings()">保存设置</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 双人测试视图 -->
+    <section id="view-couple" class="view hidden">
+      <p class="text-muted text-sm mb-4">用两个角色 LoRA 生成同一张图；Illustrious 走分区（Forge Couple），Anima 自动改走两段式。</p>
+
+      <div class="grid md:grid-cols-3 gap-4 mb-4">
+        <div class="panel md:col-span-2">
+          <div class="panel-h">
+            <span>👥 角色与参数</span>
+            <span class="badge muted" id="cp-status">未加载</span>
+          </div>
+          <div class="panel-b space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="text-xs text-muted uppercase tracking-wide">角色 A</label>
+                <select class="inp mt-1" id="cp-char-a" onchange="refreshCoupleOutfits('a')">
+                  <option value="">加载中…</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-xs text-muted uppercase tracking-wide">服装 A <span class="text-muted">（可留空）</span></label>
+                <select class="inp mt-1" id="cp-outfit-a">
+                  <option value="">默认服装</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-xs text-muted uppercase tracking-wide">角色 B</label>
+                <select class="inp mt-1" id="cp-char-b" onchange="refreshCoupleOutfits('b')">
+                  <option value="">加载中…</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-xs text-muted uppercase tracking-wide">服装 B <span class="text-muted">（可留空）</span></label>
+                <select class="inp mt-1" id="cp-outfit-b">
+                  <option value="">默认服装</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="text-xs text-muted uppercase tracking-wide">接触动作</label>
+                <select class="inp mt-1" id="cp-contact">
+                  <option value="none" selected>无</option>
+                  <option value="holding_hands">牵手</option>
+                  <option value="hug">拥抱</option>
+                  <option value="hand_on_shoulder">搂肩</option>
+                  <option value="lean">倚靠</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-xs text-muted uppercase tracking-wide">出图策略</label>
+                <select class="inp mt-1" id="cp-strategy">
+                  <option value="auto" selected>自动</option>
+                  <option value="regional">分区（regional）</option>
+                  <option value="two_pass">两段式（two_pass）</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label class="text-xs text-muted uppercase tracking-wide">重绘幅度
+                <span class="text-accent font-mono" id="cp-denoise-val">0.75</span>
+              </label>
+              <input type="range" class="w-full mt-2" id="cp-denoise" min="0.5" max="0.9" step="0.01" value="0.75"
+                     oninput="document.getElementById('cp-denoise-val').textContent = Number(this.value).toFixed(2)">
+              <div class="text-xs text-muted mt-1">仅两段式的第二段有意义：越高越偏离第一段构图，越低越贴近第一段。</div>
+            </div>
+
+            <div>
+              <label class="text-xs text-muted uppercase tracking-wide">场景描述</label>
+              <textarea class="inp mt-1" id="cp-scene" rows="3"
+                        placeholder="白色摄影棚，全身，并排站立，柔和顶光"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-h">出图</div>
+          <div class="panel-b space-y-3">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="badge accent">1216×832</span>
+              <span class="badge muted">双人横构图</span>
+              <span class="badge muted" id="cp-forge">分区：—</span>
+            </div>
+            <button class="btn btn-primary w-full" id="cp-btn" onclick="coupleGenerate()">✨ 生成</button>
+            <div class="text-xs text-muted leading-relaxed">
+              自动策略：Illustrious 底模走分区，Anima 等其它底模走两段式——第一段先锁双人构图，第二段再补各自的角色细节。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-4 items-start">
+        <div class="panel">
+          <div class="panel-h">第一段（构图）</div>
+          <div class="panel-b" id="cp-pass1"><div class="empty">还没有出图</div></div>
+        </div>
+        <div class="panel">
+          <div class="panel-h">最终图</div>
+          <div class="panel-b" id="cp-final"><div class="empty">还没有出图</div></div>
+        </div>
+      </div>
+      <div class="text-xs text-muted mt-3" id="cp-meta">策略=— 耗时=—s</div>
+      <div class="text-xs text-err mt-1 hidden" id="cp-err"></div>
+      <div class="text-xs text-muted mt-2 hidden leading-relaxed" id="cp-prompts"></div>
+    </section>
+  </main>
+</div>
+
+<!-- ============ Modal ============ -->
+<div class="overlay" id="modal-overlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal" id="modal-box"></div>
+</div>
+
+<!-- ============ Toast ============ -->
+<div id="toast-root" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
+
+<script>
+"use strict";
+// ============ 状态 ============
+let state = {
+  currentTab: 'lora',
+  loraData: { character: [], style: [], base: [] },
+  loraFilter: 'all',
+  loraSearch: '',
+  loraView: 'card',        // 'card' 卡片 / 'list' 列表
+  loraDetail: null,
+  updates: [],
+  eaSkipped: [],
+  variants: [],
+  aiSettings: {},
+  currentModal: null,
+  // 操作日志
+  oplog: [],
+  oplogSince: 0,
+  oplogFollow: true,
+  // 双人测试
+  coupleChars: null,       // null = 未加载（首次进页才拉 /couple/characters）
+  coupleBusy: false,
+  coupleForge: null,       // Forge Couple 分区扩展是否可用（null = 未知）
+  // 画风配方（lora_config.json → style_prompts）
+  stylePrompts: [],        // 当前配方数组
+  styleMeta: null,         // /lora/style_meta 参考元数据
+  styleConfig: null,       // lora_config.json 其余顶层键（只读展示用）
+};
+
+// ============ API 封装 ============
+async function apiGet(endpoint, params) {
+  return window.AstrBotPluginPage.apiGet(endpoint, params);
+}
+async function apiPost(endpoint, body) {
+  return window.AstrBotPluginPage.apiPost(endpoint, body);
+}
+
+// ============ 工具函数 ============
+function esc(s) {
+  return String(s || '').replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+function fmtSize(kb) {
+  if (!kb || kb < 0) return '—';
+  if (kb > 1048576) return (kb / 1048576).toFixed(2) + ' GB';
+  if (kb > 1024) return (kb / 1024).toFixed(1) + ' MB';
+  return kb + ' KB';
+}
+function fmtTime(ts) {
+  if (!ts) return '—';
+  const d = new Date(typeof ts === 'number' ? ts * 1000 : ts);
+  return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+function showToast(msg, type = 'ok') {
+  const root = document.getElementById('toast-root');
+  const t = document.createElement('div');
+  const colors = { ok: 'border-ok/40 bg-ok/10 text-ok', err: 'border-err/40 bg-err/10 text-err',
+                    warn: 'border-warn/40 bg-warn/10 text-warn' };
+  t.className = `panel px-4 py-3 text-sm border ${colors[type] || colors.ok} anim-slide max-w-md`;
+  t.textContent = msg;
+  root.appendChild(t);
+  setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translateX(20px)'; t.style.transition = 'all .3s'; }, 2800);
+  setTimeout(() => t.remove(), 3200);
+}
+function showModal(html, narrow) {
+  const box = document.getElementById('modal-box');
+  let cls = 'modal';
+  if (narrow === 'wide') cls += ' wide';
+  else if (narrow) cls += ' narrow';
+  box.className = cls;
+  box.innerHTML = html;
+  document.getElementById('modal-overlay').classList.add('show');
+  state.currentModal = box;
+}
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('show');
+  state.currentModal = null;
+  if (_uiChoiceResolve) { const r = _uiChoiceResolve; _uiChoiceResolve = null; r(null); }
+}
+
+// 插件页跑在 sandbox iframe 里（无 allow-modals），window.confirm 会被静默丢弃，
+// 所以确认框一律用站内弹窗实现。
+let _uiChoiceResolve = null;
+function uiChoice(opts) {
+  opts = opts || {};
+  const buttons = opts.buttons && opts.buttons.length
+    ? opts.buttons
+    : [{ label: '确定', value: true, cls: 'btn-ok' }, { label: '取消', value: null, cls: 'btn-ghost' }];
+  return new Promise(resolve => {
+    _uiChoiceResolve = resolve;
+    state.uiChoiceButtons = buttons;
+    const btnHtml = buttons.map((b, i) =>
+      `<button class="btn ${b.cls || 'btn-ghost'}" onclick="uiChoiceEnd(${i})">${esc(b.label)}</button>`
+    ).join('');
+    showModal(`
+      <h3 class="text-lg font-semibold mb-3">${esc(opts.title || '请确认')}</h3>
+      <div class="text-sm text-muted whitespace-pre-wrap break-words leading-relaxed">${esc(opts.message || '')}</div>
+      <div class="flex justify-end gap-2 mt-5 flex-wrap">${btnHtml}</div>
+    `, true);
+  });
+}
+function uiChoiceEnd(i) {
+  const r = _uiChoiceResolve;
+  _uiChoiceResolve = null;
+  const btns = state.uiChoiceButtons || [];
+  state.uiChoiceButtons = null;
+  closeModal();
+  if (r) r(btns[i] ? btns[i].value : null);
+}
+async function uiConfirm(message, opts) {
+  opts = opts || {};
+  const v = await uiChoice({
+    title: opts.title || '请确认',
+    message,
+    buttons: [
+      { label: opts.okText || '确定', value: true, cls: opts.danger === false ? 'btn-ok' : 'btn-danger' },
+      { label: '取消', value: null, cls: 'btn-ghost' },
+    ],
+  });
+  return v === true;
+}
+
+// ============ Tab 切换 ============
+// 只绑定带 data-tab 的导航页签：工具栏里也有用 .tab 样式的小控件
+// （如卡片/列表切换用 data-view），不能一起当成导航页签处理。
+document.querySelectorAll('.tab[data-tab]').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab[data-tab]').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    state.currentTab = tab.dataset.tab;
+    document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
+    const view = document.getElementById('view-' + state.currentTab);
+    if (view) view.classList.remove('hidden');
+    loadCurrentTab();
+  });
+});
+function loadCurrentTab() {
+  switch (state.currentTab) {
+    case 'lora': loadLoraData(); break;
+    case 'updates': loadUpdatesCache(); break;
+    case 'ai': loadAiStatus(); loadAiSettings(); break;
+    case 'settings': loadAiSettings(); break;
+    case 'styles': loadStylePrompts(); break;
+    case 'couple': loadCouplePage(); break;
+  }
+}
+
+// ============ LoRA 管理 ============
+async function loadLoraData() {
+  const container = document.getElementById('lora-content');
+  container.innerHTML = '<div class="empty"><span class="spinner"></span> 加载中…</div>';
+  try {
+    const data = await apiGet('/lora/list');
+    if (data && data.status === 'error') {
+      container.innerHTML = `<div class="empty text-err">加载失败: ${esc(data.message)}</div>`;
+      return;
+    }
+    state.loraData = {
+      character: (data && data.character) || [],
+      style: (data && data.style) || [],
+      base: (data && data.base) || [],
+    };
+    renderLoraStats();
+    renderLoraContent();
+  } catch (e) {
+    container.innerHTML = `<div class="empty text-err">加载失败: ${esc(e.message)}</div>`;
+  }
+}
+function renderLoraStats() {
+  const { character, style, base } = state.loraData;
+  document.getElementById('stat-total').textContent = character.length + style.length + base.length;
+  document.getElementById('stat-char').textContent = character.length;
+  document.getElementById('stat-style').textContent = style.length;
+  document.getElementById('stat-base').textContent = base.length;
+}
+function onLoraSearch() {
+  state.loraSearch = document.getElementById('lora-search').value.trim().toLowerCase();
+  renderLoraContent();
+}
+function setLoraFilter(f) {
+  state.loraFilter = f;
+  document.querySelectorAll('[data-filter]').forEach(t => {
+    t.classList.toggle('active', t.dataset.filter === f);
+  });
+  renderLoraContent();
+}
+document.querySelectorAll('[data-filter]').forEach(t => {
+  t.addEventListener('click', () => setLoraFilter(t.dataset.filter));
+});
+// ── 卡片 / 列表 视图切换（LoRA 管理 / 版本检查 两页共用）──────────
+// 插件页 iframe 没有 allow-same-origin，localStorage 不可写（会抛 SecurityError），
+// 所以视图偏好存服务端插件配置（ui_lora_view / ui_updates_view）。
+const UI_VIEW_TABS = ['lora', 'updates'];
+const UI_VIEW_DEFAULT = { lora: 'card', updates: 'list' };
+let _uiViews = { ...UI_VIEW_DEFAULT };
+
+function uiView(tab) { return _uiViews[tab] || UI_VIEW_DEFAULT[tab] || 'card'; }
+function syncUiViewButtons(tab) {
+  document.querySelectorAll(`#view-toggle-${tab} [data-view]`).forEach(b => {
+    b.classList.toggle('active', b.dataset.view === uiView(tab));
+  });
+}
+function rerenderTab(tab) {
+  if (tab === 'lora') renderLoraContent();
+  else if (tab === 'updates') { state.updates.length ? renderUpdates() : loadUpdatesCache(); }
+}
+function setUiView(tab, v) {
+  _uiViews[tab] = (v === 'list') ? 'list' : 'card';
+  if (tab === 'lora') state.loraView = _uiViews[tab];
+  syncUiViewButtons(tab);
+  rerenderTab(tab);
+  saveUiPref(tab, _uiViews[tab]);
+}
+async function loadUiPrefs() {
+  try {
+    const d = await apiGet('/ui_prefs');
+    UI_VIEW_TABS.forEach(t => {
+      const v = d && d[t + '_view'];
+      if (v === 'card' || v === 'list') _uiViews[t] = v;
+    });
+    UI_VIEW_TABS.forEach(syncUiViewButtons);
+    state.loraView = uiView('lora');
+  } catch (e) { /* 取不到就沿用默认 */ }
+}
+async function saveUiPref(tab, view) {
+  try { await apiPost('/ui_prefs', { [tab + '_view']: view }); } catch (e) { /* 忽略 */ }
+}
+
+// ── 列表模式：点表头排序 ─────────────────────────────────────
+const _sortState = {
+  lora: { key: 'name', dir: 1 },
+  updates: { key: 'name', dir: 1 },
+};
+function sortMark(tab, key) {
+  const s = _sortState[tab];
+  if (!s || s.key !== key) return '';
+  return s.dir > 0 ? ' ▲' : ' ▼';
+}
+function thSort(tab, key, label) {
+  return `<th class="th-sort" onclick="setSort('${tab}','${key}')">${label}${sortMark(tab, key)}</th>`;
+}
+function setSort(tab, key) {
+  const s = _sortState[tab] || (_sortState[tab] = { key, dir: 1 });
+  if (s.key === key) s.dir = -s.dir;
+  else { s.key = key; s.dir = 1; }
+  rerenderTab(tab);
+}
+function cmpVal(a, b) {
+  const sa = String(a == null ? '' : a).trim();
+  const sb = String(b == null ? '' : b).trim();
+  const numRe = /^-?\d+(\.\d+)?$/;
+  if (numRe.test(sa) && numRe.test(sb)) return parseFloat(sa) - parseFloat(sb);
+  if (sa === '' && sb !== '') return 1;
+  if (sb === '' && sa !== '') return -1;
+  return sa.localeCompare(sb, 'zh-Hans-CN');
+}
+function sortRows(tab, rows, getters) {
+  const s = _sortState[tab] || { key: 'name', dir: 1 };
+  const get = getters[s.key] || getters.name;
+  const empty = v => (v == null || String(v).trim() === '');
+  return rows.slice().sort((a, b) => {
+    const va = get(a);
+    const vb = get(b);
+    const ea = empty(va);
+    const eb = empty(vb);
+    if (ea && eb) return 0;
+    if (ea) return 1;   // 空值无论升降序都沉底
+    if (eb) return -1;
+    return cmpVal(va, vb) * (s.dir || 1);
+  });
+}
+function getLoraItems() {
+  let items = [];
+  if (state.loraFilter === 'all' || state.loraFilter === 'character')
+    items = items.concat(state.loraData.character.map(e => ({ ...e, _cat: 'character' })));
+  if (state.loraFilter === 'all' || state.loraFilter === 'style')
+    items = items.concat(state.loraData.style.map(e => ({ ...e, _cat: 'style' })));
+  if (state.loraFilter === 'all' || state.loraFilter === 'base')
+    items = items.concat(state.loraData.base.map(e => ({ ...e, _cat: 'base' })));
+  if (state.loraSearch) {
+    const q = state.loraSearch;
+    items = items.filter(e => {
+      const nm = (e.name || '').toLowerCase();
+      const fn = (e.file || e.filename || '').toLowerCase();
+      const tag = (e.tag || '').toLowerCase();
+      const names = JSON.stringify(e.names || {}).toLowerCase();
+      return nm.includes(q) || fn.includes(q) || tag.includes(q) || names.includes(q);
+    });
+  }
+  items.sort((a, b) => (a.name || a.tag || '').localeCompare(b.name || b.tag || '', 'zh-Hans-CN'));
+  return items;
+}
+function renderLoraContent() {
+  const items = getLoraItems();
+  const container = document.getElementById('lora-content');
+  const counter = document.getElementById('lora-count');
+  if (counter) counter.textContent = items.length ? `共 ${items.length} 条` : '';
+  if (items.length === 0) {
+    container.innerHTML = `<div class="empty">${state.loraSearch ? '没有匹配的模型' : '无数据'}</div>`;
+    return;
+  }
+  container.innerHTML = uiView('lora') === 'list'
+    ? renderLoraTable(items)
+    : '<div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">' + items.map(renderLoraCard).join('') + '</div>';
+}
+function loraOutfitCount(e) {
+  const chars = Array.isArray(e.characters) ? e.characters : [];
+  return chars.reduce((n, c) => n + ((Array.isArray(c.outfits) && c.outfits.length) || 0), 0);
+}
+function renderLoraTable(items) {
+  const catLabels = { character: '角色', style: '画风', base: '底模' };
+  const catColors = { character: 'badge-pink', style: 'badge-accent', base: 'badge-ok' };
+  const rows = sortRows('lora', items, {
+    name: e => e.name || e.tag || '',
+    cat: e => e._cat,
+    base: e => e.base_type || e.model_type || '',
+    strength: e => (e.strength == null ? '' : e.strength),
+    chars: e => loraOutfitCount(e),
+    file: e => e.file || e.filename || '',
+  }).map(e => {
+    const cat = e._cat;
+    const name = e.name || '未命名';
+    const file = e.file || e.filename || '';
+    const names = e.names || {};
+    const cn = (names.cn && names.cn.length) ? names.cn.join('、') : '';
+    const baseType = e.base_type || e.model_type || '';
+    const strength = e.strength ? esc(e.strength) : '—';
+    const chars = Array.isArray(e.characters) ? e.characters : [];
+    const outfitCount = chars.reduce((n, c) => n + ((Array.isArray(c.outfits) && c.outfits.length) || 0), 0);
+    const charTxt = chars.length
+      ? esc(chars.map(c => c.name || '未知').join('、'))
+        + (outfitCount ? ` <span class="text-muted">· 服装 ${outfitCount} 套</span>` : '')
+      : '<span class="text-muted">—</span>';
+    return `
+    <tr class="cursor-pointer" onclick="openLoraDetail('${esc(cat)}','${esc(file)}')">
+      <td>
+        <div class="font-semibold text-sm truncate" style="max-width:240px">${esc(name)}</div>
+        ${cn ? `<div class="text-xs text-muted truncate" style="max-width:240px">${esc(cn)}</div>` : ''}
+        ${e.description ? `<div class="text-xs text-muted truncate" style="max-width:300px">${esc(e.description)}</div>` : ''}
+      </td>
+      <td><span class="badge ${catColors[cat] || ''}"><span class="dot"></span>${catLabels[cat] || cat}</span></td>
+      <td class="text-xs">${baseType ? `<span class="badge muted">${esc(baseType)}</span>` : '<span class="text-muted">—</span>'}</td>
+      <td class="text-xs">${strength}</td>
+      <td class="text-xs">${charTxt}</td>
+      <td class="font-mono text-xs text-muted truncate" style="max-width:200px" title="${esc(file)}">${esc(file)}</td>
+      <td onclick="event.stopPropagation()">
+        <div class="flex gap-1">
+          <button class="btn btn-ghost btn-sm" onclick="openLoraDetail('${esc(cat)}','${esc(file)}', true)">编辑</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteLoraItem('${esc(cat)}','${esc(file)}')">删除</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+  return `
+  <div class="panel">
+    <div class="overflow-x-auto">
+      <table class="tbl">
+        <thead><tr>
+          ${thSort('lora', 'name', '名称')}
+          ${thSort('lora', 'cat', '分类')}
+          ${thSort('lora', 'base', '底模')}
+          ${thSort('lora', 'strength', '强度')}
+          ${thSort('lora', 'chars', '角色 / 服装')}
+          ${thSort('lora', 'file', '文件')}
+          <th>操作</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+  </div>`;
+}
+function renderLoraCard(e) {
+  const cat = e._cat;
+  const name = e.name || '未命名';
+  const file = e.file || e.filename || '';
+  const names = e.names || {};
+  const baseType = e.base_type || '';
+  const origin = e.origin || '';
+  const tag = e.tag || '';
+  const modelType = e.model_type || '';
+  const catLabels = { character: '角色', style: '画风', base: '底模' };
+  const catColors = { character: 'badge-pink', style: 'badge-accent', base: 'badge-ok' };
+
+  let badges = `<span class="badge ${catColors[cat] || ''}"><span class="dot"></span>${catLabels[cat] || cat}</span>`;
+  if (baseType) badges += `<span class="badge muted">${esc(baseType)}</span>`;
+  if (origin) badges += `<span class="badge pink">${esc(origin)}</span>`;
+  if (modelType) badges += `<span class="badge muted">${esc(modelType)}</span>`;
+  if (e.strength) badges += `<span class="badge muted">强度 ${esc(e.strength)}</span>`;
+
+  let info = '';
+  if (names.cn && names.cn.length) info += `<div class="text-xs text-muted mt-1">中文: ${esc(names.cn.join(', '))}</div>`;
+  if (names.en && names.en.length) info += `<div class="text-xs text-muted">英文: ${esc(names.en.join(', '))}</div>`;
+  if (tag) info += `<div class="text-xs mt-1"><code class="text-accent">${esc(tag)}</code></div>`;
+  if (e.description) info += `<div class="text-xs text-muted mt-1 line-clamp-2">${esc(e.description)}</div>`;
+  if (e.match_keywords && e.match_keywords.length)
+    info += `<div class="text-xs text-muted mt-1">关键词: ${esc(e.match_keywords.join(' / '))}</div>`;
+  const chars = Array.isArray(e.characters) ? e.characters : [];
+  if (chars.length) {
+    info += `<div class="text-xs text-muted mt-1">角色: ${esc(chars.map(c => c.name || '未知').join('、'))}</div>`;
+    const outfitCount = chars.reduce((n, c) => n + ((Array.isArray(c.outfits) && c.outfits.length) || 0), 0);
+    if (outfitCount) info += `<div class="text-xs text-muted">服装 ${outfitCount} 套</div>`;
+  }
+
+  return `
+  <div class="panel cc anim-in cursor-pointer" onclick="openLoraDetail('${esc(cat)}','${esc(file)}')">
+    <div class="panel-b">
+      <div class="flex items-start justify-between gap-2 mb-2">
+        <div class="font-semibold text-sm truncate">${esc(name)}</div>
+        <span class="text-muted text-xs">查看详情 ›</span>
+      </div>
+      <div class="flex flex-wrap gap-1 mb-2">${badges}</div>
+      <div class="text-xs text-muted font-mono truncate mb-1">${esc(file)}</div>
+      ${info}
+      <div class="flex gap-2 mt-3" onclick="event.stopPropagation()">
+        <button class="btn btn-ghost btn-sm" onclick="openLoraDetail('${esc(cat)}','${esc(file)}', true)">编辑</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteLoraItem('${esc(cat)}','${esc(file)}')">删除</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+async function openLoraDetail(cat, file, editMode = false) {
+  try {
+    const d = await apiGet(`/lora/detail/${cat}/${encodeURIComponent(file)}`);
+    if (d && d.status === 'error') { showToast('读取失败: ' + d.message, 'err'); return; }
+    state.loraDetail = { cat, file, data: d };
+    document.getElementById('lora-list-shell').classList.add('hidden');
+    const detail = document.getElementById('lora-detail');
+    detail.classList.remove('hidden');
+    renderLoraDetail(editMode);
+  } catch (e) { showToast('读取失败: ' + e.message, 'err'); }
+}
+function closeLoraDetail() {
+  document.getElementById('lora-detail').classList.add('hidden');
+  document.getElementById('lora-list-shell').classList.remove('hidden');
+  state.loraDetail = null;
+}
+function loraFieldLabel(key) {
+  const map = {name:'名称', description:'描述', names:'名称(多语言)', origin:'来源', base_type:'底模类型', model_type:'模型类型', tag:'标签', trigger_words:'触发词', trigger_word:'主触发词', match_keywords:'匹配关键词', filename:'模型文件', file:'模型文件', sampler:'采样器', steps:'步数', cfg_scale:'CFG', clip_skip:'Clip Skip', scheduler:'调度器', notes:'备注', strength:'推荐强度', characters:'角色', outfits:'服装', recommended_settings:'推荐参数', lora_type:'类型', origin_note:'出处备注'};
+  return map[key] || key;
+}
+function loraFieldValue(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return JSON.stringify(value, null, 1);
+  if (Array.isArray(value)) {
+    if (value.every(v => typeof v !== 'object')) return value.join(', ');
+    return JSON.stringify(value, null, 1);
+  }
+  return value == null ? '' : String(value);
+}
+function loraFieldInput(key, value) {
+  const isObj = value && typeof value === 'object';
+  const val = isObj ? JSON.stringify(value, null, 1) : (value == null ? '' : String(value));
+  const multiline = ['description','notes','prompt','negative_prompt'].includes(key) || val.length > 100 || !!isObj;
+  const type = typeof value === 'number' ? 'number' : 'text';
+  const escaped = esc(val);
+  return multiline
+    ? `<textarea class="inp mt-1 lora-edit-value" data-key="${esc(key)}" rows="4">${escaped}</textarea>`
+    : `<input class="inp mt-1 lora-edit-value" data-key="${esc(key)}" type="${type}" value="${escaped}">`;
+}
+function renderLoraDetail(editMode = false) {
+  const { cat, file, data } = state.loraDetail;
+  const title = data.name || data.tag || file;
+  const keys = Object.keys(data);
+  const preferred = ['name','description','names','origin','base_type','model_type','tag','trigger_words','trigger_word','characters','outfits','recommended_settings','filename','file','clip_skip','strength','sampler','steps','cfg_scale','scheduler','notes'];
+  const ordered = [...preferred.filter(k => keys.includes(k)), ...keys.filter(k => !preferred.includes(k))];
+  const fields = ordered.filter(k => !k.startsWith('_') && k !== 'file');
+  const rows = fields.map(k => {
+    const label = loraFieldLabel(k);
+    const hint = (k === 'characters' && data.characters && data.characters.length) ? '（含服装详情，编辑时按 JSON 文本修改）' : '';
+    const shown = (k === 'characters' && data.characters && data.characters.length)
+      ? data.characters.map(c => `${c.name || ''}${c.trigger_word ? `（触发词: ${c.trigger_word}）` : ''}`).join('；')
+      : loraFieldValue(data[k]);
+    const cell = editMode
+      ? loraFieldInput(k, data[k])
+      : `<div class="whitespace-pre-wrap break-words">${esc(shown) || '<span class="text-muted">—</span>'}</div>`;
+    return `<div class="border-b border-line pb-3"><div class="text-xs text-muted mb-1">${esc(label)} <span class="font-mono">(${esc(k)})</span>${hint}</div>${cell}</div>`;
+  }).join('');
+  document.getElementById('lora-detail').innerHTML = `
+    <div class="flex items-center justify-between gap-3 mb-4 flex-wrap">
+      <div><button class="btn btn-ghost btn-sm" onclick="closeLoraDetail()">← 返回列表</button><span class="text-muted text-sm ml-2">${esc(cat)} / ${esc(file)}</span></div>
+      <div class="flex gap-2">${editMode ? `<button class="btn btn-ghost btn-sm" onclick="renderLoraDetail(false)">取消</button><button class="btn btn-ok btn-sm" onclick="saveLoraFields()">保存</button>` : `<button class="btn btn-primary btn-sm" onclick="renderLoraDetail(true)">编辑</button>`}</div>
+    </div>
+    <div class="panel"><div class="panel-b"><div class="text-xl font-semibold mb-1">${esc(title)}</div><div class="text-xs text-muted mb-5">${editMode ? '逐项编辑元信息，数组字段使用逗号分隔。' : '模型元信息'}</div><div class="grid md:grid-cols-2 gap-x-6 gap-y-4">${rows}</div></div></div>`;
+}
+async function saveLoraFields() {
+  const { cat, file, data } = state.loraDetail;
+  const content = { ...data };
+  document.querySelectorAll('#lora-detail .lora-edit-value').forEach(el => {
+    const key = el.dataset.key;
+    const old = data[key];
+    let value = el.value;
+    if (Array.isArray(old)) value = value.split(',').map(v => v.trim()).filter(Boolean);
+    else if (typeof old === 'number') value = value === '' ? old : Number(value);
+    else if (old && typeof old === 'object') { try { value = JSON.parse(value); } catch (_) {} }
+    content[key] = value;
+  });
+  try {
+    const r = await apiPost('/lora/save', { category: cat, filename: file, content });
+    if (r && r.status === 'error') { showToast('保存失败: ' + r.message, 'err'); return; }
+    state.loraDetail.data = content;
+    showToast('已保存');
+    renderLoraDetail(false);
+    loadLoraData();
+  } catch (e) { showToast('保存失败: ' + e.message, 'err'); }
+}
+
+async function editLoraItem(cat, file) {
+  return openLoraDetail(cat, file, true);
+}
+async function saveLoraItem(cat, file) {
+  return saveLoraFields();
+}
+async function deleteLoraItem(cat, file) {
+  const choice = await uiChoice({
+    title: '删除模型条目',
+    message:
+      `${cat} / ${file}\n\n`
+      + '仅删配置：移除这份 JSON 描述与索引条目，磁盘上的模型文件保留。\n'
+      + '删配置 + 模型：同时删除磁盘上的模型文件，不可恢复。',
+    buttons: [
+      { label: '取消', value: null, cls: 'btn-ghost' },
+      { label: '仅删配置', value: 'config', cls: 'btn-ghost' },
+      { label: '删配置 + 模型', value: 'all', cls: 'btn-danger' },
+    ],
+  });
+  if (!choice) return;
+  try {
+    const r = await apiPost('/lora/delete', {
+      category: cat, filename: file, delete_model: choice === 'all',
+    });
+    if (r && r.status === 'error') { showToast('删除失败: ' + r.message, 'err'); return; }
+    const deleted = (r && r.deleted_models) || [];
+    showToast(deleted.length
+      ? `已删除配置，并移除模型文件：${deleted.map(p => p.split(/[\\/]/).pop()).join('、')}`
+      : '已删除配置（模型文件已保留）');
+    loadLoraData();
+  } catch (e) { showToast('删除失败: ' + e.message, 'err'); }
+}
+
+function openCreateModal() {
+  showModal(`
+    <h3 class="text-lg font-semibold mb-4">新建 LoRA 配置</h3>
+    <div class="space-y-3">
+      <div>
+        <label class="text-xs text-muted">分类</label>
+        <select class="inp mt-1" id="new-cat">
+          <option value="character">角色 LoRA</option>
+          <option value="style">画风 LoRA</option>
+          <option value="base">底模</option>
+        </select>
+      </div>
+      <div>
+        <label class="text-xs text-muted">文件名（如 my_model.json）</label>
+        <input class="inp mt-1" id="new-filename" placeholder="xxx.json">
+      </div>
+      <div>
+        <label class="text-xs text-muted">JSON 内容</label>
+        <textarea class="inp mt-1 font-mono" id="new-json" rows="10">{
+  "name": "",
+  "base_type": "",
+  "description": ""
+}</textarea>
+      </div>
+    </div>
+    <div class="flex justify-end gap-2 mt-4">
+      <button class="btn btn-ghost" onclick="closeModal()">取消</button>
+      <button class="btn btn-ok" onclick="createLoraItem()">创建</button>
+    </div>
+  `);
+}
+async function createLoraItem() {
+  const cat = document.getElementById('new-cat').value;
+  const file = document.getElementById('new-filename').value.trim();
+  if (!file) { showToast('请填写文件名', 'warn'); return; }
+  try {
+    const content = JSON.parse(document.getElementById('new-json').value);
+    const r = await apiPost('/lora/save', { category: cat, filename: file, content });
+    if (r && r.status === 'error') { showToast('创建失败: ' + r.message, 'err'); return; }
+    closeModal();
+    showToast('已创建');
+    loadLoraData();
+  } catch (e) { showToast('JSON 解析失败: ' + e.message, 'err'); }
+}
+
+// ============ 全局配置 ============
+async function openConfigModal() {
+  try {
+    const d = await apiGet('/lora/config');
+    if (d && d.status === 'error') { showToast('读取失败', 'err'); return; }
+    showModal(`
+      <h3 class="text-lg font-semibold mb-4">全局 LoRA 配置</h3>
+      <textarea class="inp font-mono text-xs" id="config-json" style="min-height:380px">${esc(JSON.stringify(d, null, 2))}</textarea>
+      <div class="flex justify-end gap-2 mt-4">
+        <button class="btn btn-ghost" onclick="closeModal()">取消</button>
+        <button class="btn btn-ok" onclick="saveGlobalConfig()">保存</button>
+      </div>
+    `);
+  } catch (e) { showToast('读取失败: ' + e.message, 'err'); }
+}
+async function saveGlobalConfig() {
+  try {
+    const content = JSON.parse(document.getElementById('config-json').value);
+    const r = await apiPost('/lora/config/save', { content });
+    if (r && r.status === 'error') { showToast('保存失败: ' + r.message, 'err'); return; }
+    closeModal();
+    showToast('已保存');
+  } catch (e) { showToast('JSON 解析失败: ' + e.message, 'err'); }
+}
+
+// ============ 画风配方（lora_config.json → style_prompts）============
+async function loadStylePrompts(force) {
+  const box = document.getElementById('style-prompts-content');
+  if (!box) return;
+  box.innerHTML = '<div class="empty"><span class="spinner"></span> 加载中…</div>';
+  try {
+    const cfg = await apiGet('/lora/config');
+    if (cfg && cfg.status === 'error') {
+      box.innerHTML = `<div class="empty text-err">读取失败: ${esc(cfg.message)}</div>`;
+      return;
+    }
+    state.styleConfig = cfg || {};
+    state.stylePrompts = Array.isArray(cfg && cfg.style_prompts) ? cfg.style_prompts : [];
+    if (force || !state.styleMeta) {
+      try {
+        const meta = await apiGet('/lora/style_meta');
+        state.styleMeta = (meta && meta.status !== 'error') ? meta : null;
+      } catch (e) { state.styleMeta = null; }
+    }
+    renderStylePrompts();
+  } catch (e) {
+    box.innerHTML = `<div class="empty text-err">读取失败: ${esc(e.message)}</div>`;
+  }
+}
+
+function stylePromptHay(sp) {
+  return [sp.id, sp.name, sp.description, sp.prompt_hint, sp.usage]
+    .map(v => String(v || '')).join(' ').toLowerCase();
+}
+
+function renderStylePrompts() {
+  const box = document.getElementById('style-prompts-content');
+  if (!box) return;
+  const searchEl = document.getElementById('style-search');
+  const q = (searchEl ? searchEl.value : '').trim().toLowerCase();
+  const all = state.stylePrompts || [];
+  const list = q ? all.filter(sp => stylePromptHay(sp).includes(q)) : all;
+  const cnt = document.getElementById('style-count');
+  if (cnt) cnt.textContent = q ? `${list.length} / ${all.length} 条` : `${all.length} 条`;
+
+  if (!all.length) {
+    box.innerHTML = '<div class="empty">还没有配方。点「+ 新建配方」加一条。</div>';
+    return;
+  }
+  if (!list.length) {
+    box.innerHTML = '<div class="empty">没有匹配的配方。</div>';
+    return;
+  }
+  box.innerHTML = list.map(sp => {
+    const idx = all.indexOf(sp);
+    const hint = String(sp.prompt_hint || '').trim();
+    const short = hint.length > 240 ? hint.slice(0, 240) + '…' : hint;
+    return `
+      <div class="panel">
+        <div class="panel-h flex items-center justify-between gap-3 flex-wrap">
+          <span class="flex items-center gap-2 min-w-0">
+            <span class="badge muted font-mono">${esc(sp.id || '—')}</span>
+            <span class="font-medium truncate">${esc(sp.name || '(未命名)')}</span>
+          </span>
+          <div class="flex gap-2">
+            <button class="btn btn-ghost btn-xs" onclick="openStylePromptEditor(${idx})">✏ 编辑</button>
+            <button class="btn btn-ghost btn-xs" onclick="dupStylePrompt(${idx})">⧉ 复制</button>
+            <button class="btn btn-ghost btn-xs text-err" onclick="deleteStylePrompt(${idx})">🗑 删除</button>
+          </div>
+        </div>
+        <div class="panel-b space-y-2">
+          ${sp.description ? `<div class="text-muted text-xs leading-relaxed">${esc(sp.description)}</div>` : ''}
+          <div>
+            <div class="text-xs text-muted mb-1">提示词 prompt_hint</div>
+            <div class="font-mono text-xs leading-relaxed break-words bg-bg border border-line rounded p-2">${esc(short || '（空）')}</div>
+          </div>
+          ${sp.usage ? `<div>
+            <div class="text-xs text-muted mb-1">用法 usage</div>
+            <div class="text-xs leading-relaxed">${esc(sp.usage)}</div>
+          </div>` : ''}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+// 参考元数据：底模 / 画风 LoRA / 角色 LoRA
+function styleMetaListHTML() {
+  const m = state.styleMeta;
+  if (!m) return '<div class="text-xs text-muted">参考元数据未加载，点「↻ 重载」。</div>';
+
+  const bases = (m.base_models || []).map(b => {
+    const label = b.name || b.filename || '';
+    const hay = [label, b.filename, b.base_type, b.description].join(' ').toLowerCase();
+    return `
+      <div class="sp-meta-row border border-line rounded p-2 mb-1" data-hay="${esc(hay)}">
+        <div class="flex items-center gap-2 flex-wrap">
+          <button class="text-accent font-mono text-[11px] underline" data-v="${esc(label)}" onclick="insertMeta(this)">${esc(label)}</button>
+          ${b.base_type ? `<span class="badge muted text-[10px]">${esc(b.base_type)}</span>` : ''}
+        </div>
+        ${b.filename ? `<div class="text-muted font-mono text-[10px] mt-1 break-all">${esc(b.filename)}</div>` : ''}
+      </div>`;
+  }).join('');
+
+  const styles = (m.style_loras || []).map(s => {
+    const label = s.name || s.file || '';
+    const meta = [s.base_type, (s.strength != null ? '强度 ' + s.strength : ''), (s.clip_skip != null ? 'clip ' + s.clip_skip : '')]
+      .filter(Boolean).join(' · ');
+    const hay = [label, s.file, s.filename, s.tag, s.trigger_word, s.base_type, s.description].join(' ').toLowerCase();
+    return `
+      <div class="sp-meta-row border border-line rounded p-2 mb-1" data-hay="${esc(hay)}">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-[11px] font-medium">${esc(label)}</span>
+          ${meta ? `<span class="badge muted text-[10px]">${esc(meta)}</span>` : ''}
+        </div>
+        ${s.tag ? `<div class="mt-1"><button class="text-accent font-mono text-[11px] underline" data-v="${esc(s.tag)}" onclick="insertMeta(this)">${esc(s.tag)}</button></div>` : ''}
+        ${s.trigger_word ? `<div class="text-muted text-[10px] mt-1 leading-relaxed">触发词：
+          <button class="underline" data-v="${esc(s.trigger_word)}" onclick="insertMeta(this)">${esc(s.trigger_word)}</button></div>` : ''}
+      </div>`;
+  }).join('');
+
+  const chars = (m.character_loras || []).map(c => {
+    const label = c.name || c.file || '';
+    const hay = [label, c.file, c.base_type, c.tag].join(' ').toLowerCase();
+    return `
+      <div class="sp-meta-row border border-line rounded p-2 mb-1" data-hay="${esc(hay)}">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-[11px]">${esc(label)}</span>
+          ${c.base_type ? `<span class="badge muted text-[10px]">${esc(c.base_type)}</span>` : ''}
+          ${c.tag ? `<button class="text-accent font-mono text-[11px] underline" data-v="${esc(c.tag)}" onclick="insertMeta(this)">${esc(c.tag)}</button>` : ''}
+        </div>
+      </div>`;
+  }).join('');
+
+  return `
+    <div class="text-xs font-medium mb-1">底模（${(m.base_models || []).length}）</div>
+    ${bases || '<div class="text-xs text-muted mb-2">（无）</div>'}
+    <div class="text-xs font-medium mb-1 mt-3">画风 LoRA（${(m.style_loras || []).length}）</div>
+    ${styles || '<div class="text-xs text-muted mb-2">（无）</div>'}
+    <div class="text-xs font-medium mb-1 mt-3">角色 LoRA（${(m.character_loras || []).length}）</div>
+    ${chars || '<div class="text-xs text-muted">（无）</div>'}`;
+}
+
+function openStylePromptEditor(idx) {
+  const isNew = !(idx >= 0);
+  const sp = isNew ? { id: '', name: '', description: '', prompt_hint: '', usage: '' }
+                   : (state.stylePrompts[idx] || {});
+  showModal(`
+    <h3 class="text-lg font-semibold mb-1">${isNew ? '新建画风配方' : '编辑画风配方'}</h3>
+    <p class="text-xs text-muted mb-3">右边是本地模型的元数据，点蓝色链接会插入到「提示词」框的光标处。</p>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="space-y-3">
+        <div>
+          <label class="text-xs text-muted">id（唯一，字母/数字/下划线）</label>
+          <input class="inp mt-1 font-mono" id="sp-id" value="${esc(sp.id || '')}">
+        </div>
+        <div>
+          <label class="text-xs text-muted">名称</label>
+          <input class="inp mt-1" id="sp-name" value="${esc(sp.name || '')}">
+        </div>
+        <div>
+          <label class="text-xs text-muted">说明 description</label>
+          <textarea class="inp mt-1" id="sp-desc" rows="2">${esc(sp.description || '')}</textarea>
+        </div>
+        <div>
+          <label class="text-xs text-muted">提示词 prompt_hint</label>
+          <textarea class="inp mt-1 font-mono text-xs" id="sp-hint" rows="8">${esc(sp.prompt_hint || '')}</textarea>
+        </div>
+        <div>
+          <label class="text-xs text-muted">用法 usage</label>
+          <textarea class="inp mt-1" id="sp-usage" rows="3">${esc(sp.usage || '')}</textarea>
+        </div>
+      </div>
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium">模型元数据参考</span>
+          <button class="btn btn-ghost btn-xs" onclick="reloadStyleMeta()">↻ 重载</button>
+        </div>
+        <input class="inp mb-2" id="sp-meta-q" placeholder="筛选底模 / LoRA…" oninput="filterStyleMeta()">
+        <div id="sp-meta-list" class="max-h-[420px] overflow-auto pr-1">${styleMetaListHTML()}</div>
+      </div>
+    </div>
+    <div class="flex justify-end gap-2 mt-4">
+      <button class="btn btn-ghost" onclick="closeModal()">取消</button>
+      <button class="btn btn-ok" onclick="saveStylePrompt(${isNew ? -1 : idx})">保存</button>
+    </div>
+  `, 'wide');
+}
+
+function insertMeta(el) {
+  const v = el && el.dataset ? (el.dataset.v || '') : '';
+  if (!v) return;
+  const ta = document.getElementById('sp-hint');
+  if (!ta) return;
+  const s = ta.selectionStart || 0;
+  const e2 = ta.selectionEnd || s;
+  const cur = ta.value || '';
+  const head = cur.slice(0, s);
+  const needsSep = head.length > 0 && !/[\s,]$/.test(head);
+  const ins = (needsSep ? ', ' : '') + v;
+  ta.value = head + ins + cur.slice(e2);
+  const pos = s + ins.length;
+  ta.focus();
+  try { ta.setSelectionRange(pos, pos); } catch (err) {}
+}
+
+function filterStyleMeta() {
+  const el = document.getElementById('sp-meta-q');
+  const kw = (el ? el.value : '').trim().toLowerCase();
+  document.querySelectorAll('#sp-meta-list .sp-meta-row').forEach(row => {
+    row.style.display = (!kw || (row.dataset.hay || '').includes(kw)) ? '' : 'none';
+  });
+}
+
+async function reloadStyleMeta() {
+  try {
+    const meta = await apiGet('/lora/style_meta');
+    state.styleMeta = (meta && meta.status !== 'error') ? meta : null;
+    const box = document.getElementById('sp-meta-list');
+    if (box) box.innerHTML = styleMetaListHTML();
+    showToast(state.styleMeta ? '参考元数据已重载' : '重载失败', state.styleMeta ? 'ok' : 'err');
+  } catch (e) { showToast('重载失败: ' + e.message, 'err'); }
+}
+
+async function saveStylePrompt(idx) {
+  const val = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+  const item = {
+    id: val('sp-id').trim(),
+    name: val('sp-name').trim(),
+    description: val('sp-desc'),
+    prompt_hint: val('sp-hint'),
+    usage: val('sp-usage'),
+  };
+  if (!item.id) { showToast('id 不能为空', 'warn'); return; }
+  if (!/^[A-Za-z0-9_.-]+$/.test(item.id)) { showToast('id 只能包含字母/数字/下划线/短横线/点', 'warn'); return; }
+  if (!item.name) { showToast('名称不能为空', 'warn'); return; }
+  const list = (state.stylePrompts || []).slice();
+  const dup = list.findIndex((sp, i) => i !== idx && String(sp.id || '') === item.id);
+  if (dup >= 0) { showToast(`id 已被第 ${dup + 1} 条占用：${item.id}`, 'err'); return; }
+  if (idx >= 0 && idx < list.length) list[idx] = item;
+  else list.push(item);
+  await persistStylePrompts(list);
+}
+
+async function persistStylePrompts(list) {
+  try {
+    const r = await apiPost('/lora/style_prompts/save', { items: list });
+    if (r && r.status === 'error') { showToast('保存失败: ' + r.message, 'err'); return false; }
+    state.stylePrompts = list;
+    closeModal();
+    showToast(`已保存（共 ${list.length} 条）`);
+    renderStylePrompts();
+    return true;
+  } catch (e) { showToast('保存失败: ' + e.message, 'err'); return false; }
+}
+
+async function deleteStylePrompt(idx) {
+  const sp = (state.stylePrompts || [])[idx];
+  if (!sp) return;
+  const ok = await uiConfirm(
+    `删除配方「${sp.name || sp.id}」？会立刻写入 lora_config.json（自动留一份 .bak）。`,
+    { title: '删除配方', okText: '删除' }
+  );
+  if (!ok) return;
+  const list = state.stylePrompts.slice();
+  list.splice(idx, 1);
+  await persistStylePrompts(list);
+}
+
+function dupStylePrompt(idx) {
+  const sp = (state.stylePrompts || [])[idx];
+  if (!sp) return;
+  const taken = new Set((state.stylePrompts || []).map(x => String(x.id || '')));
+  const base = String(sp.id || 'prompt') + '_copy';
+  let nid = base, n = 2;
+  while (taken.has(nid)) nid = base + (n++);
+  const list = state.stylePrompts.slice();
+  list.push({ ...sp, id: nid, name: String(sp.name || '') + '（副本）' });
+  persistStylePrompts(list);
+}
+
+// ============ Civitai 搜索 ============
+function civThumb(url, w) {
+  if (!url) return '';
+  const ww = w || 360;
+  if (url.includes('/original=true/')) return url.replace('/original=true/', '/width=' + ww + '/');
+  if (/\/width=\d+\//.test(url)) return url.replace(/\/width=\d+\//, '/width=' + ww + '/');
+  return url;
+}
+function civImgErr(el, fallback) {
+  el.onerror = null;
+  if (fallback && el.src !== fallback) el.src = fallback;
+  else el.style.visibility = 'hidden';
+}
+function civImgOk(el) { el.classList.add('loaded'); }
+function civStatsHTML(st) {
+  st = st || {};
+  const cells = [
+    ['⬇', st.downloadCount || 0],
+    ['👍', st.thumbsUpCount || 0],
+    ['💬', st.commentCount || 0],
+  ];
+  if (st.tippedAmountCount) cells.push(['💰', st.tippedAmountCount]);
+  return cells.map(([i, n]) => `<span class="civ-stat">${i} ${n}</span>`).join('');
+}
+function civSize(kb) {
+  if (!kb) return '—';
+  const gb = kb / 1024 / 1024;
+  return gb >= 0.1 ? gb.toFixed(2) + ' GB' : (kb / 1024).toFixed(0) + ' MB';
+}
+function openCivSearch() {
+  showModal(`
+    <h3 class="text-lg font-semibold mb-1">Civitai 模型搜索</h3>
+    <p class="text-xs text-muted mb-4">模型名 / 作者 / 标签均可；点卡片看详情，可在详情里按版本下载</p>
+    <div class="flex gap-2 mb-2">
+      <input class="inp" id="civ-q" placeholder="如 robin summeretto / kanami / anime style" onkeydown="if(event.key==='Enter')doCivSearch()">
+      <button class="btn btn-primary" onclick="doCivSearch()">搜索</button>
+    </div>
+    <label class="flex items-center gap-2 text-xs text-muted mb-4 select-none cursor-pointer">
+      <input type="checkbox" id="civ-nsfw" onchange="civNsfwSave()">
+      <span>包含 NSFW 内容<span class="text-muted">（Civitai 必须显式请求才返回，关闭后搜不到成人模型）</span></span>
+    </label>
+    <div id="civ-results" class="civ-grid"></div>
+  `, 'wide');
+  const nsfwEl = document.getElementById('civ-nsfw');
+  if (nsfwEl) nsfwEl.checked = civNsfwLoad();
+  setTimeout(() => { const el = document.getElementById('civ-q'); if (el) el.focus(); }, 80);
+}
+// 插件页 iframe 是 sandbox（无 allow-same-origin），localStorage 访问会抛 SecurityError，
+// 所以用内存变量做首选记忆，localStorage 只当“能写就写”的附加项。
+let _civNsfwPref = null;
+function civNsfwLoad() {
+  if (_civNsfwPref !== null) return _civNsfwPref;
+  try {
+    const v = localStorage.getItem('civSearchNsfw');
+    _civNsfwPref = v === null ? true : v !== '0';
+  } catch (e) {
+    _civNsfwPref = true;
+  }
+  return _civNsfwPref;
+}
+function civNsfwSave() {
+  const el = document.getElementById('civ-nsfw');
+  if (!el) return;
+  _civNsfwPref = !!el.checked;
+  try { localStorage.setItem('civSearchNsfw', el.checked ? '1' : '0'); } catch (e) { /* sandbox 下不可用 */ }
+}
+async function doCivSearch() {
+  const q = document.getElementById('civ-q').value.trim();
+  if (!q) return;
+  const nsfwEl = document.getElementById('civ-nsfw');
+  const withNsfw = nsfwEl ? nsfwEl.checked : true;
+  const box = document.getElementById('civ-results');
+  box.innerHTML = '<div class="empty" style="grid-column:1/-1"><span class="spinner"></span> 搜索中…</div>';
+  try {
+    const d = await apiGet('/civitai/search', { q: q, nsfw: withNsfw ? 1 : 0 });
+    if (d && d.status === 'error') {
+      box.innerHTML = `<div class="empty text-err" style="grid-column:1/-1">${esc(d.message)}</div>`; return;
+    }
+    const items = (d && d.items) || [];
+    if (!items.length) {
+      box.innerHTML = `<div class="empty" style="grid-column:1/-1">无结果`
+        + (withNsfw ? '' : '<div class="text-xs text-muted mt-2">当前为「仅 SFW」模式，成人模型不会出现；勾选上方「包含 NSFW 内容」再搜一次试试</div>')
+        + `</div>`;
+      return;
+    }
+    box.innerHTML = items.map(it => {
+      const img = (it.images && it.images[0] && it.images[0].url) || '';
+      const thumb = civThumb(img, 360);
+      const badges = [];
+      if (it.type) badges.push(`<span class="badge accent">${esc(it.type)}</span>`);
+      (it.baseModels || []).slice(0, 2).forEach(b => badges.push(`<span class="badge">${esc(b)}</span>`));
+      if (it.nsfw) badges.push(`<span class="badge pink">NSFW</span>`);
+      if (it.local) badges.push(`<span class="badge ok"><span class="dot"></span>本地</span>`);
+      return `
+      <div class="panel cc civ-card" onclick="showCivDetail('${esc(it.id)}')">
+        ${thumb
+          ? `<div class="civ-thumb-wrap"><img class="civ-thumb" loading="lazy" src="${esc(thumb)}"
+               onload="civImgOk(this)" onerror="civImgErr(this,'${esc(img)}')" alt=""></div>`
+          : '<div class="civ-thumb-wrap civ-thumb-empty">🖼</div>'}
+        <div class="civ-card-b">
+          <div class="civ-name" title="${esc(it.name)}">${esc(it.name || it.id)}</div>
+          <div class="civ-badges">${badges.join('')}</div>
+          <div class="civ-stats-row">${civStatsHTML(it.stats)}</div>
+          ${it.local ? `<div class="civ-local-hint">✓ 已下载 ${esc(it.local_label || '')}</div>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+  } catch (e) { box.innerHTML = `<div class="empty text-err" style="grid-column:1/-1">${esc(e.message)}</div>`; }
+}
+async function showCivDetail(modelId) {
+  try {
+    const d = await apiGet(`/civitai/detail/${modelId}`);
+    if (d && d.status === 'error') { showToast('读取失败: ' + d.message, 'err'); return; }
+    const versions = (d && d.modelVersions) || [];
+    const v0 = versions[0] || {};
+    // 画廊：合并所有版本的图片，去重取前 8 张
+    const seen = new Set(); const pics = [];
+    versions.forEach(v => (v.images || []).forEach(im => {
+      if (im && im.url && !seen.has(im.url) && pics.length < 8) { seen.add(im.url); pics.push(im); }
+    }));
+    const st = d.stats || {};
+    const statHTML = `
+      <div class="civ-stat-block">
+        <div class="civ-stat-cell"><b>${st.downloadCount || 0}</b><span>下载</span></div>
+        <div class="civ-stat-cell"><b>${st.thumbsUpCount || 0}</b><span>👍 赞</span></div>
+        <div class="civ-stat-cell"><b>${st.thumbsDownCount || 0}</b><span>👎 踩</span></div>
+        <div class="civ-stat-cell"><b>${st.commentCount || 0}</b><span>💬 评论</span></div>
+        <div class="civ-stat-cell"><b>${st.tippedAmountCount || 0}</b><span>💰 打赏</span></div>
+      </div>`;
+    const gallery = pics.length ? `<div class="civ-gallery">${pics.map((im, i) => `
+      <img src="${esc(civThumb(im.url, 420))}" loading="lazy" onload="civImgOk(this)"
+           onerror="civImgErr(this,'${esc(im.url)}')"
+           onclick="window.open('${esc(im.url).replace(/'/g, '')}','_blank')" alt="示例 ${i + 1}">`).join('')}
+    </div>` : '';
+    const verRows = versions.map(v => `
+      <tr>
+        <td>
+          <div class="font-medium text-sm">${esc(v.name || '')}</div>
+          <div class="text-xs text-muted">ID ${esc(v.id)}${v.publishedAt ? ' · ' + esc((v.publishedAt || '').slice(0, 10)) : ''}</div>
+        </td>
+        <td><span class="badge">${esc(v.baseModel || '')}</span></td>
+        <td class="text-xs">${civSize(v.size_kb)}</td>
+        <td class="text-xs text-muted" style="max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"
+            title="${esc((v.trainedWords || []).join(', '))}">${esc((v.trainedWords || []).slice(0, 3).join(', ') || '—')}</td>
+        <td>
+          <button class="btn btn-primary btn-sm" onclick="civDownloadFromDetail(${esc(modelId)}, ${esc(v.id)})">⬇ 下载</button>
+        </td>
+      </tr>`).join('');
+    showModal(`
+      <div class="flex items-start justify-between gap-4 mb-4">
+        <div>
+          <h3 class="text-lg font-semibold mb-1">${esc(d.name || modelId)}</h3>
+          <div class="civ-badges">
+            <span class="badge accent">${esc(d.type || '')}</span>
+            ${(d.baseModels || []).map(b => `<span class="badge">${esc(b)}</span>`).join('')}
+            <span class="badge ${d.nsfw ? 'pink' : 'ok'}">${d.nsfw ? 'NSFW' : 'SFW'}</span>
+            <span class="badge muted">ID ${esc(modelId)}</span>
+            ${d.creator ? `<span class="badge muted">@${esc(d.creator)}</span>` : ''}
+          </div>
+        </div>
+        <a class="text-xs text-accent" target="_blank" rel="noopener"
+           href="https://civitai.red/models/${esc(modelId)}">Civitai ↗</a>
+      </div>
+      ${statHTML}
+      ${gallery}
+      <div class="text-xs text-muted mb-4 max-h-28 overflow-y-auto">${esc((d.description || '').slice(0, 1200))}</div>
+      <div class="panel mb-4"><div class="panel-h" style="padding:10px 14px">版本（${versions.length}）</div>
+        <div class="overflow-x-auto"><table class="tbl"><thead>
+          <tr><th>版本</th><th>基础模型</th><th>大小</th><th>触发词</th><th>操作</th></tr>
+        </thead><tbody>${verRows}</tbody></table></div>
+      </div>
+      <div class="flex justify-end gap-2">
+        <button class="btn btn-ghost" onclick="closeModal()">关闭</button>
+      </div>
+    `, 'wide');
+  } catch (e) { showToast('读取失败: ' + e.message, 'err'); }
+}
+async function civDownloadFromDetail(modelId, versionId, ...rest) {
+  closeModal();
+  await dlStartDownload(modelId, versionId, '', undefined);
+}
+
+// ============ 版本检查 ============
+function loadUpdatesCache() {
+  const container = document.getElementById('updates-content');
+  if (!state.updates.length) {
+    // 没缓存数据时先尝试从后端拉一次（后端有持久化缓存）
+    container.innerHTML = '<div class="empty"><span class="spinner"></span> 加载缓存的检查结果…</div>';
+    fetchCachedUpdates();
+    return;
+  }
+  renderUpdates();
+}
+async function fetchCachedUpdates() {
+  const container = document.getElementById('updates-content');
+  try {
+    const d = await apiGet('/favorites/versions');
+    if (d && d.status === 'error') {
+      container.innerHTML = `<div class="empty text-err">${esc(d.message)}</div>`;
+      return;
+    }
+    state.updates = (d && d.updates) || [];
+    state.eaSkipped = (d && d.ea_skipped) || [];
+    state.variants = (d && d.variants) || [];
+    renderEaSkipped();
+    renderVariants();
+    if (!state.updates.length) {
+      container.innerHTML = `
+        <div class="empty text-ok">
+          ✅ ${state.eaSkipped.length ? '除 Early Access 外，' : ''}上次检查时所有收藏模型均为最新版本
+          <div class="text-muted text-xs mt-2" id="upd-cache-time"></div>
+        </div>`;
+    } else {
+      renderUpdates();
+    }
+    // 追加缓存时间戳
+    if (d && d.checked_at) {
+      const t = new Date(d.checked_at * 1000).toLocaleString('zh-CN');
+      const hint = `上次检查：${t}${d.cached ? '（缓存）' : ''}`;
+      const header = document.querySelector('#view-updates .flex.items-center.justify-between p');
+      if (header) header.textContent = hint;
+    }
+  } catch (e) {
+    container.innerHTML = `<div class="empty text-err">${esc(e.message)}</div>`;
+  }
+}
+async function checkUpdates(force) {
+  const container = document.getElementById('updates-content');
+  container.innerHTML = '<div class="empty"><span class="spinner"></span> 正在检查版本更新…</div>';
+  try {
+    // 注意：bridge 的 endpoint 不允许带 "?"/"#"（会被判为无效端点），
+    // 查询参数必须走第二个参数交给框架拼。
+    const d = await apiGet('/favorites/versions', force ? { force: 1 } : undefined);
+    if (d && d.status === 'error') {
+      container.innerHTML = `<div class="empty text-err">${esc(d.message)}</div>`;
+      return;
+    }
+    state.updates = (d && d.updates) || [];
+    state.eaSkipped = (d && d.ea_skipped) || [];
+    state.variants = (d && d.variants) || [];
+    renderEaSkipped();
+    renderVariants();
+    if (!state.updates.length) {
+      container.innerHTML = `
+        <div class="empty text-ok">
+          ✅ ${state.eaSkipped.length ? '除 Early Access 外，' : ''}所有收藏模型均为最新版本
+          ${d.checked_at ? `<div class="text-muted text-xs mt-2">检查时间：${new Date(d.checked_at*1000).toLocaleString('zh-CN')}${d.cached?'（缓存）':''}</div>` : ''}
+        </div>`;
+      return;
+    }
+    renderUpdates();
+    showToast(`发现 ${state.updates.length} 个新版本`
+      + (state.eaSkipped.length ? `，跳过 ${state.eaSkipped.length} 个 Early Access` : ''));
+  } catch (e) {
+    container.innerHTML = `<div class="empty text-err">${esc(e.message)}</div>`;
+  }
+}
+function renderEaSkipped() {
+  const c = document.getElementById('updates-ea');
+  if (!state.eaSkipped.length) { c.innerHTML = ''; return; }
+  c.innerHTML = `
+    <div class="panel border-warn/40 mb-4 mt-4">
+      <div class="panel-h text-warn">⏳ 跳过 ${state.eaSkipped.length} 个 Early Access（付费抢先体验）版本</div>
+      <div class="panel-b space-y-2">` +
+    state.eaSkipped.map(u => `
+      <div class="flex items-center justify-between gap-3 text-sm">
+        <div class="min-w-0 flex-1">
+          <div class="font-medium truncate">${esc(u.name)}</div>
+          <div class="text-muted text-xs">EA 版本 <span class="font-mono">${esc(u.ea_version_name || '')}</span>
+            ${u.ea_deadline ? `· 免费开放 ${new Date(u.ea_deadline).toLocaleDateString('zh-CN')}` : ''}</div>
+        </div>
+        <a data-url="${esc(u.url)}" class="civ-link btn btn-ghost btn-xs">Civitai ↗</a>
+      </div>`).join('') +
+    `</div></div>`;
+}
+function renderVariants() {
+  const c = document.getElementById('updates-variants');
+  if (!c) return;
+  if (!state.variants.length) { c.innerHTML = ''; return; }
+  c.innerHTML = `
+    <div class="panel border-accent/30 mb-4 mt-4">
+      <div class="panel-h text-accent">🗂 多内容模型（${state.variants.length} 个）</div>
+      <div class="panel-b space-y-3">
+        <div class="text-xs text-muted -mt-1">
+          这些 model 的多个版本是<strong>不同角色 / 不同底模适配</strong>，不算“新版本”，因此不会被推送下载。
+          需要哪一个就点进 Civitai 选对应版本，再用「🔎 Civitai 搜索」单独下载。
+        </div>` +
+    state.variants.map(v => `
+      <div class="flex items-start justify-between gap-3 text-sm">
+        <div class="min-w-0 flex-1">
+          <div class="font-medium truncate">${esc(v.name)}</div>
+          <div class="text-muted text-xs mt-0.5">
+            当前 <span class="font-mono">${esc(v.cur_version_name || v.cur_version_id)}</span>
+            · 共 ${v.versions} 个版本 / ${v.groups} 组内容
+            ${v.local_name ? ` · 本地 <span class="font-mono">${esc(v.local_name)}</span>` : ''}
+          </div>
+          <div class="text-muted text-xs mt-1 truncate" title="${esc((v.version_names || []).join(' / '))}">
+            ${esc((v.version_names || []).slice(0, 8).join(' · '))}
+          </div>
+        </div>
+        <a data-url="${esc(v.url)}" class="civ-link btn btn-ghost btn-xs">Civitai ↗</a>
+      </div>`).join('') +
+    `</div></div>`;
+}
+function renderUpdateCard(u) {
+  return `
+  <div class="panel cc">
+    <div class="panel-b">
+      <div class="font-semibold text-sm truncate mb-1" title="${esc(u.name)}">${esc(u.name)}</div>
+      <a data-url="${esc(u.url)}" target="_blank" rel="noopener" class="text-xs text-accent civ-link">Civitai ↗</a>
+      <div class="flex flex-wrap gap-1 mt-2 mb-2">
+        <span class="badge muted">旧 ${esc(u.old_version)}</span>
+        <span class="badge ok">新 ${esc(u.new_version)}${u.new_version_name ? ' · ' + esc(u.new_version_name) : ''}</span>
+        ${u.base ? `<span class="badge muted">${esc(u.base)}</span>` : ''}
+      </div>
+      <div class="flex gap-2 mt-3">
+        <button class="btn btn-primary btn-sm" onclick="downloadUpdate('${esc(u.model_id)}','${esc(u.new_version)}','${esc(u.key)}')">⬇ 下载</button>
+        <button class="btn btn-ok btn-sm" onclick="downloadAndRewrite('${esc(u.model_id)}','${esc(u.new_version)}','${esc(u.key)}')">⬇+AI</button>
+      </div>
+    </div>
+  </div>`;
+}
+function renderUpdates() {
+  const container = document.getElementById('updates-content');
+  if (!state.updates.length) {
+    container.innerHTML = '<div class="empty">没有检测到新版本</div>';
+    return;
+  }
+
+  if (uiView('updates') === 'card') {
+    container.innerHTML = `
+      <div class="text-xs text-muted mb-3">新版本（${state.updates.length} 个）· 下载后自动替换旧版本文件</div>
+      <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">${state.updates.map(renderUpdateCard).join('')}</div>`;
+    return;
+  }
+
+  const rows = sortRows('updates', state.updates, {
+    name: u => u.name || '',
+    old_version: u => u.old_version || '',
+    new_version: u => u.new_version || '',
+    base: u => u.base || '',
+  }).map(u => `
+          <tr>
+            <td>
+              <div class="font-medium">${esc(u.name)}</div>
+              <a data-url="${esc(u.url)}" target="_blank" rel="noopener" class="text-xs text-accent civ-link">Civitai ↗</a>
+            </td>
+            <td class="text-xs font-mono text-muted">${esc(u.old_version)}</td>
+            <td class="text-xs font-mono text-ok">${esc(u.new_version)} (${esc(u.new_version_name)})</td>
+            <td><span class="badge muted">${esc(u.base || '')}</span></td>
+            <td>
+              <div class="flex gap-1">
+                <button class="btn btn-primary btn-sm" onclick="downloadUpdate('${esc(u.model_id)}','${esc(u.new_version)}','${esc(u.key)}')">⬇ 下载</button>
+                <button class="btn btn-ok btn-sm" onclick="downloadAndRewrite('${esc(u.model_id)}','${esc(u.new_version)}','${esc(u.key)}')">⬇+AI</button>
+              </div>
+            </td>
+          </tr>
+        `).join('');
+
+  container.innerHTML = `
+  <div class="panel">
+    <div class="panel-h flex items-center justify-between"><span>新版本（${state.updates.length} 个）</span><span class="text-xs text-muted">下载后自动替换旧版本文件</span></div>
+    <div class="overflow-x-auto">
+      <table class="tbl">
+        <thead><tr>
+          ${thSort('updates', 'name', '模型')}
+          ${thSort('updates', 'old_version', '旧版本')}
+          ${thSort('updates', 'new_version', '新版本')}
+          ${thSort('updates', 'base', '底模')}
+          <th>操作</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>
+  </div>`;
+}
+async function downloadUpdate(modelId, versionId, key) {
+  await dlStartDownload(modelId, versionId, key);
+}
+async function downloadAndRewrite(modelId, versionId, key) {
+  await dlStartDownload(modelId, versionId, key, true);
+}
+async function downloadAllUpdates() {
+  if (!state.updates.length) { showToast('先检查更新', 'warn'); return; }
+  const n = state.updates.length;
+  if (!await uiConfirm(`下载全部 ${n} 个新版本？（逐个下载，进度看上方「下载任务」面板）`,
+    { title: '下载全部新版本', okText: '开始下载', danger: false })) return;
+  state.dl.batch = { i: 0, n };
+  for (let i = 0; i < n; i++) {
+    const u = state.updates[i];
+    state.dl.batch.i = i + 1;
+    const jid = await dlStartDownload(u.model_id, u.new_version, u.key);
+    if (jid) await dlWaitJob(jid);
+  }
+  state.dl.batch = null;
+  document.getElementById('dl-batch').textContent = '';
+  showToast('批量下载结束');
+  checkUpdates(true);
+}
+
+// ============ 版本检查 · 本地扫描（scan_local 端点后端仍保留，语义=本地已有模型）============
+async function scanLocalModels() {
+  showToast('正在扫描本地模型并反查 Civitai（SHA256 计算较慢）…', 'warn');
+  try {
+    const d = await apiGet('/favorites/scan_local');
+    if (d && d.status === 'error') { showToast('扫描失败: ' + d.message, 'err'); return; }
+    const items = (d && d.items) || [];
+    showModal(`
+      <h3 class="text-lg font-semibold mb-4">本地模型扫描结果（${d.total || items.length} 个）</h3>
+      <div class="max-h-96 overflow-y-auto space-y-1">
+        ${items.map(it => `
+          <div class="panel">
+            <div class="panel-b py-2 px-3 flex items-center justify-between">
+              <div class="text-xs font-mono truncate">${esc(it.filename)}</div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs text-muted">${it.size_mb} MB</span>
+                ${it.match === 'hash' ? `<span class="badge ok">已匹配: ${esc(it.civitai_name || '')}</span>` : ''}
+                ${!it.match ? '<span class="badge muted">未匹配</span>' : ''}
+              </div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+      <div class="flex justify-end gap-2 mt-4">
+        <button class="btn btn-ghost" onclick="closeModal()">关闭</button>
+      </div>
+    `);
+  } catch (e) { showToast('扫描失败: ' + e.message, 'err'); }
+}
+
+// ============ 下载进度面板 ============
+state.dl = { timer: null, hidden: false, refreshed: false, batch: null, lastId: null };
+
+function dlFmt(n) {
+  n = Number(n) || 0;
+  if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+  if (n >= 1024) return (n / 1024).toFixed(0) + ' KB';
+  return n + ' B';
+}
+function dlDur(s) {
+  s = Math.max(0, Math.round(Number(s) || 0));
+  if (s >= 3600) return Math.floor(s / 3600) + 'h' + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + 'm';
+  if (s >= 60) return Math.floor(s / 60) + 'm' + String(s % 60).padStart(2, '0') + 's';
+  return s + 's';
+}
+function dlActive(st) {
+  return ['queued', 'preparing', 'downloading', 'cancelling', 'retiring', 'writing_back'].indexOf(st) >= 0;
+}
+function dlSchedule(ms) {
+  if (state.dl.timer) { clearInterval(state.dl.timer); state.dl.timer = null; }
+  if (ms > 0) state.dl.timer = setInterval(dlTick, ms);
+}
+function dlHide() {
+  state.dl.hidden = true;
+  const p = document.getElementById('dl-panel');
+  if (p) p.style.display = 'none';
+}
+async function dlCancel() {
+  try {
+    await apiPost('/favorites/download_cancel', {});
+    showToast('已请求取消下载（数秒内生效）', 'warn');
+    dlSchedule(900); dlTick();
+  } catch (e) { showToast('取消失败: ' + e.message, 'err'); }
+}
+async function dlStartDownload(modelId, versionId, key, thenAi) {
+  state.dl.hidden = false;
+  state.dl.refreshed = false;
+  const p = document.getElementById('dl-panel');
+  if (p) p.style.display = '';
+  const lg = document.getElementById('dl-log');
+  if (lg) lg.textContent = '';
+  const ai = document.getElementById('dl-ai');
+  if (ai) { ai.classList.add('hidden'); ai.textContent = ''; }
+  let r;
+  try {
+    const body = { model_id: parseInt(modelId), version_id: String(versionId), key: key || '' };
+    if (thenAi !== undefined) body.then_ai = !!thenAi;
+    r = await apiPost('/favorites/download_version', body);
+  } catch (e) { showToast('下载请求失败: ' + e.message, 'err'); return null; }
+  if (r && r.status === 'error') { showToast('无法开始下载: ' + (r.message || ''), 'err'); return null; }
+  if (r && r.skipped) { showToast('该文件已是目标版本，跳过'); return null; }
+  state.dl.lastId = (r && r.job_id) || null;
+  showToast('已开始处理，进度见上方「下载任务」面板', 'warn');
+  dlSchedule(1100);
+  dlTick();
+  return state.dl.lastId;
+}
+async function dlWaitJob(jobId, timeoutMs) {
+  const t0 = Date.now();
+  const tmo = timeoutMs || 3600000;
+  while (Date.now() - t0 < tmo) {
+    await new Promise(res => setTimeout(res, 1500));
+    let j = null;
+    try { const r = await apiGet('/favorites/download_status'); j = r.job; } catch (e) { }
+    if (j && j.id === jobId && !dlActive(j.status)) return j;
+  }
+  return null;
+}
+async function dlTick() {
+  let r;
+  try { r = await apiGet('/favorites/download_status'); } catch (e) { return; }
+  const j = (r && r.job && r.job.id) ? r.job : (((r || {}).history || []).slice(-1)[0] || null);
+  if (!j) { dlSchedule(0); return; }
+  dlRender(j);
+  const active = dlActive(j.status);
+  let ai = null;
+  if (!active && j.then_ai) ai = await dlAiStatus();
+  if (ai) dlRenderAi(ai, j);
+  if (active || (ai && ai.running)) { dlSchedule(1200); return; }
+  dlSchedule(0);
+  if (j.status === 'done' && !state.dl.refreshed) {
+    state.dl.refreshed = true;
+    checkUpdates(true);
+  }
+}
+async function dlAiStatus() {
+  try { return await apiGet('/ai_meta/status'); } catch (e) { return null; }
+}
+function dlRenderAi(ai, j) {
+  const el = document.getElementById('dl-ai');
+  if (!el) return;
+  const lines = (ai.log || []).slice(-6);
+  const head = ai.running
+    ? `🤖 AI 重写中：${ai.label || '准备中'}　已用 ${dlDur(ai.elapsed)}`
+    : `🤖 AI 重写${ai.label ? '（' + esc(ai.label) + '）' : ''}已结束`;
+  el.classList.remove('hidden');
+  el.innerHTML = `<div class="text-accent mb-1">${head}</div>`
+    + lines.map(l => `<div class="font-mono whitespace-pre-wrap">${esc(typeof l === 'string' ? l : JSON.stringify(l))}</div>`).join('');
+}
+function dlRender(j) {
+  const p = document.getElementById('dl-panel');
+  if (!p) return;
+  if (!state.dl.hidden) p.style.display = '';
+  const st = j.status || '';
+  const meta = {
+    queued: ['排队中', 'muted'], preparing: ['准备中', 'warn'], downloading: ['下载中', 'accent'],
+    cancelling: ['取消中', 'warn'], retiring: ['替换旧文件', 'warn'], writing_back: ['回写收藏', 'warn'],
+    done: ['完成', 'ok'], error: ['失败', 'err'], cancelled: ['已取消', 'warn']
+  }[st] || [st || '—', 'muted'];
+  const b = document.getElementById('dl-badge');
+  b.className = 'badge ' + meta[1];
+  b.textContent = meta[0];
+  const bt = document.getElementById('dl-batch');
+  if (bt) bt.textContent = state.dl.batch ? `第 ${state.dl.batch.i}/${state.dl.batch.n} 个` : '';
+  const name = document.getElementById('dl-name');
+  name.textContent = (j.civitai_name ? j.civitai_name + ' · ' : '') + (j.filename || j.model_id || '');
+  const total = Number(j.total) || 0, done = Number(j.done) || 0;
+  let pct = total ? Math.max(0, Math.min(100, done * 100 / total)) : null;
+  if (st === 'done') pct = 100;
+  if (st === 'preparing' || st === 'queued') pct = null;
+  document.getElementById('dl-pct').textContent = pct === null ? '—' : pct.toFixed(1) + '%';
+  document.getElementById('dl-bar').style.width = (pct === null ? 0 : pct) + '%';
+  const sp = Number(j.speed) || 0;
+  const inf = [];
+  inf.push(`${dlFmt(done)} / ${total ? dlFmt(total) : '?'}`);
+  if (st === 'downloading' && sp > 0) inf.push(`${(sp / 1048576).toFixed(2)} MB/s`);
+  if (j.elapsed) inf.push(`已用 ${dlDur(j.elapsed)}`);
+  if (j.version_name) inf.push(`版本 ${j.version_name}`);
+  document.getElementById('dl-meta').textContent = inf.join('　');
+  document.getElementById('dl-eta').textContent =
+    (st === 'downloading' && j.eta > 0) ? '剩余 ' + dlDur(j.eta) : '';
+  document.getElementById('dl-stage').textContent = j.message || j.stage || '';
+  const lg = document.getElementById('dl-log');
+  const txt = (j.log || []).slice(-10).join('\n');
+  if (lg.textContent !== txt) { lg.textContent = txt; lg.scrollTop = lg.scrollHeight; }
+  const cb = document.getElementById('dl-cancel');
+  if (cb) {
+    cb.style.display = dlActive(st) ? '' : 'none';
+    cb.disabled = (st === 'cancelling');
+    cb.textContent = st === 'cancelling' ? '取消中…' : '✕ 取消下载';
+  }
+}
+// 心跳：停留在「版本检查」页时自动续看（比如刷新页面后）
+setInterval(() => {
+  const v = document.getElementById('view-updates');
+  if (!v || v.classList.contains('hidden')) return;
+  if (state.dl.timer) return;
+  const p = document.getElementById('dl-panel');
+  if (p && p.style.display === 'none' && state.dl.hidden) return;
+  dlTick();
+}, 4000);
+
+// ============ AI 元信息 ============
+document.getElementById('ai-scope')?.addEventListener('change', function() {
+  document.getElementById('ai-update-target').classList.toggle('hidden', this.value !== 'model_update');
+});
+async function runAiTask() {
+  const kind = document.getElementById('ai-scope').value;
+  const body = { kind };
+  if (kind === 'model_update') {
+    const mid = document.getElementById('ai-model-id').value.trim();
+    if (!mid) { showToast('请填写 model_id', 'warn'); return; }
+    body.model_id = parseInt(mid);
+  }
+  try {
+    const r = await apiPost('/ai_meta/run', body);
+    if (r && r.status === 'error') { showToast('启动失败: ' + r.message, 'err'); return; }
+    showToast('AI 任务已启动');
+    pollAiStatus();
+  } catch (e) { showToast('启动失败: ' + e.message, 'err'); }
+}
+async function stopAiTask() {
+  try {
+    await apiPost('/ai_meta/stop', {});
+    showToast('已发送停止信号');
+  } catch (e) { showToast('停止失败: ' + e.message, 'err'); }
+}
+let aiPollTimer = null;
+async function loadAiStatus() {
+  try {
+    const d = await apiGet('/ai_meta/status');
+    if (d && d.status === 'error') return;
+    const st = d.running ? '<span class="badge warn anim-pulse"><span class="dot"></span>运行中</span>' : '<span class="badge muted">空闲</span>';
+    const elapsed = d.running ? `（已运行 ${d.elapsed}s）` : '';
+    document.getElementById('ai-status').innerHTML = `${st} ${esc(d.label || '')} ${elapsed}`;
+    const logBox = document.getElementById('ai-log');
+    if (d.log && d.log.length) {
+      logBox.innerHTML = d.log.map(l => `<div>${esc(l)}</div>`).join('');
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+    if (d.running) {
+      if (!aiPollTimer) aiPollTimer = setInterval(loadAiStatus, 2000);
+    } else if (aiPollTimer) {
+      clearInterval(aiPollTimer); aiPollTimer = null;
+    }
+  } catch (e) { /* ignore */ }
+}
+function pollAiStatus() {
+  if (!aiPollTimer) aiPollTimer = setInterval(loadAiStatus, 2000);
+}
+async function loadAiSettings() {
+  try {
+    const d = await apiGet('/ai_meta/settings');
+    if (d && d.status === 'error') return;
+    const s = d.settings || {};
+    state.aiSettings = s;
+    document.getElementById('cfg-base-url').value = s.base_url || '';
+    document.getElementById('cfg-model').value = s.model || '';
+    document.getElementById('cfg-max-tokens').value = s.max_tokens || '';
+    document.getElementById('cfg-system-prompt').value = s.system_prompt || '';
+  } catch (e) { /* ignore */ }
+}
+async function saveAiSettings() {
+  try {
+    const body = {
+      // base_url / model 由 AstrBot Provider 决定，这里不再提交
+      max_tokens: parseInt(document.getElementById('cfg-max-tokens').value) || 8192,
+      system_prompt: document.getElementById('cfg-system-prompt').value,
+    };
+    const r = await apiPost('/ai_meta/settings', body);
+    if (r && r.status === 'error') { showToast('保存失败: ' + r.message, 'err'); return; }
+    showToast('设置已保存');
+  } catch (e) { showToast('保存失败: ' + e.message, 'err'); }
+}
+
+// ============ 时钟 ============
+function tickClock() {
+  const el = document.getElementById('global-clock');
+  if (el) el.textContent = new Date().toLocaleTimeString('zh-CN');
+}
+setInterval(tickClock, 1000);
+tickClock();
+
+// ============ 操作日志窗口 ============
+async function loadOpLog() {
+  const box = document.getElementById('oplog');
+  if (!box) return;
+  try {
+    const d = await apiGet('/op_logs', { since: state.oplogSince });
+    if (!d || d.status === 'error') return;
+    const recs = d.logs || [];
+    if (!recs.length) return;
+    for (const r of recs) {
+      const line = document.createElement('div');
+      const t = new Date(r.ts * 1000).toLocaleTimeString('zh-CN');
+      const cls = r.level === 'error' ? 'text-err' : (r.level === 'warn' ? 'text-warn' : '');
+      line.className = `log-line ${cls}`;
+      line.textContent = `[${t}] ${r.msg}`;
+      box.appendChild(line);
+      state.oplog.push(r);
+    }
+    state.oplogSince = d.now || 0;
+    // 上限保留 400 行 DOM
+    while (box.children.length > 400) box.removeChild(box.firstChild);
+    if (state.oplogFollow) box.scrollTop = box.scrollHeight;
+    const cnt = document.getElementById('oplog-count');
+    if (cnt) cnt.textContent = `${d.total} 条`;
+  } catch (e) { /* 网络抖动忽略 */ }
+}
+function clearOpLog() {
+  const box = document.getElementById('oplog');
+  if (box) box.innerHTML = '';
+  state.oplog = [];
+  state.oplogSince = Date.now() / 1000;
+}
+function toggleOpLogFollow() {
+  state.oplogFollow = !state.oplogFollow;
+  const btn = document.getElementById('oplog-follow-btn');
+  if (btn) btn.textContent = state.oplogFollow ? '⏸ 暂停滚动' : '▶ 恢复滚动';
+}
+setInterval(loadOpLog, 1500);
+
+// ============ 动态外链劫持 ============
+// 插件页面系统会把静态 HTML 里的 href 当成本地资源路径重写成
+// /api/plugin/page/content/...，导致模板字符串里生成的 href 也遭殃。
+// 所以动态外链一律写 data-url，由这里在点击时补上真实 href。
+// 注意：插件页运行在 sandbox="allow-scripts allow-forms allow-downloads ..." 的 iframe 里，
+// 没有 allow-popups 时 window.open / target=_blank 会被静默拦截 → 必须逐级兜底。
+function openExternal(url) {
+  // 1) 原生弹窗。注意：带 'noopener' 时 window.open 恒返回 null（无法判断是否被拦截），
+  //    所以这里不带 noopener，成功后手动把 opener 置空，等效更安全。
+  let w = null;
+  try { w = window.open(url, '_blank'); } catch (e) { w = null; }
+  if (w) {
+    try { w.opener = null; } catch (e) { /* ignore */ }
+    return true;
+  }
+  // 2) 兜底：临时 <a target=_blank rel=noopener> 走原生导航手势
+  try {
+    const t = document.createElement('a');
+    t.href = url;
+    t.target = '_blank';
+    t.rel = 'noopener noreferrer';
+    t.style.display = 'none';
+    document.body.appendChild(t);
+    t.click();
+    t.remove();
+    return true;
+  } catch (e) { /* ignore */ }
+  // 3) 两条路都不通：复制链接并明确提示，避免“点了没动静”
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).catch(() => {});
+    }
+  } catch (e) { /* ignore */ }
+  showToast('无法自动打开新标签页，链接：' + url, 'warn');
+  return false;
+}
+document.addEventListener('click', (ev) => {
+  const a = ev.target && ev.target.closest ? ev.target.closest('a.civ-link') : null;
+  if (!a) return;
+  const url = a.getAttribute('data-url') || '';
+  if (!/^https?:\/\//i.test(url)) return;
+  ev.preventDefault();
+  openExternal(url);
+});
+
+// ============ 双人测试 ============
+// 两个角色 LoRA 生成同一张图：Illustrious 走分区（Forge Couple），Anima 等走两段式。
+// 角色列表懒加载：首次进页拉 /couple/characters，之后复用 state.coupleChars。
+let _coupleLoading = false;
+
+function coupleCharByName(name) {
+  const list = state.coupleChars || [];
+  for (const c of list) { if (c && c.name === name) return c; }
+  return null;
+}
+
+async function loadCouplePage() {
+  const selA = document.getElementById('cp-char-a');
+  const selB = document.getElementById('cp-char-b');
+  if (!selA || !selB) return;
+  if (state.coupleChars) {   // 已缓存：只保证下拉有内容，不再打接口
+    renderCoupleChars();
+    return;
+  }
+  if (_coupleLoading) return;
+  _coupleLoading = true;
+  const badge = document.getElementById('cp-status');
+  if (badge) badge.textContent = '加载中…';
+  selA.innerHTML = '<option value="">加载中…</option>';
+  selB.innerHTML = '<option value="">加载中…</option>';
+  try {
+    const d = await apiGet('/couple/characters');
+    if (!d || d.ok !== true || d.status === 'error') {
+      throw new Error((d && (d.message || d.error)) || '接口返回异常');
+    }
+    state.coupleChars = Array.isArray(d.items) ? d.items : [];
+    state.coupleForge = (typeof d.forge_couple === 'boolean') ? d.forge_couple : null;
+    renderCoupleChars();
+    coupleClearError();
+    if (badge) badge.textContent = `${state.coupleChars.length} 个角色`;
+    if (!state.coupleChars.length) {
+      renderCoupleStatus();
+      const msg = '没有可用的双人角色（/couple/characters 返回空列表）';
+      showToast(msg, 'err');
+      coupleShowError(msg);
+    }
+  } catch (e) {
+    const msg = (e && e.message) ? e.message : String(e);
+    state.coupleChars = null;    // 失败不缓存，下次进页重试
+    selA.innerHTML = '<option value="">加载失败</option>';
+    selB.innerHTML = '<option value="">加载失败</option>';
+    if (badge) badge.textContent = '加载失败';
+    showToast('角色列表加载失败: ' + msg, 'err');
+    coupleShowError('角色列表加载失败：' + msg);
+  } finally {
+    _coupleLoading = false;
+  }
+}
+function renderCoupleStatus() {
+  const badge = document.getElementById('cp-status');
+  if (badge && state.coupleChars) badge.textContent = `${state.coupleChars.length} 个角色`;
+  const forge = document.getElementById('cp-forge');
+  if (forge) {
+    if (state.coupleForge === true) { forge.textContent = '分区：可用'; forge.className = 'badge ok'; }
+    else if (state.coupleForge === false) { forge.textContent = '分区：不可用 → 走两段式'; forge.className = 'badge muted'; }
+    else { forge.textContent = '分区：—'; forge.className = 'badge muted'; }
+  }
+}
+function renderCoupleChars() {
+  const selA = document.getElementById('cp-char-a');
+  const selB = document.getElementById('cp-char-b');
+  if (!selA || !selB) return;
+  const list = state.coupleChars || [];
+  const fill = (sel) => {
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">请选择角色…</option>' + list.map(c => {
+      const nm = (c && c.name) || '';
+      const bt = (c && c.base_type) ? ' · ' + c.base_type : '';
+      // value 用 filename：同名角色可能跨底模有多份，filename 才是唯一键
+      const v = (c && (c.filename || c.name)) || '';
+      return `<option value="${esc(v)}">${esc(nm + bt)}</option>`;
+    }).join('');
+    if (prev && list.some(c => c && (c.filename || c.name) === prev)) sel.value = prev;
+  };
+  fill(selA);
+  fill(selB);
+  if (!selA.value && list.length) selA.value = list[0].filename || list[0].name;
+  if (!selB.value && list.length) {
+    const second = list[Math.min(1, list.length - 1)];
+    selB.value = second.filename || second.name;
+  }
+  refreshCoupleOutfits('a');
+  refreshCoupleOutfits('b');
+  renderCoupleStatus();
+}
+// 服装列表：后端返回的是「名称字符串数组」；这里同时兼容 [{name, trigger}] 的对象形状。
+function coupleOutfitNames(c) {
+  const raw = (c && Array.isArray(c.outfits)) ? c.outfits : [];
+  const names = [];
+  raw.forEach(o => {
+    if (typeof o === 'string') {
+      if (o) names.push(o);
+    } else if (o && typeof o === 'object') {
+      const nm = o.name || o.trigger || '';
+      if (nm) names.push(String(nm));
+    }
+  });
+  return names;
+}
+// 角色变化时刷新它自己的「服装」下拉；空数组只留「默认服装」。
+function refreshCoupleOutfits(which) {
+  const isA = (which !== 'b');
+  const charSel = document.getElementById(isA ? 'cp-char-a' : 'cp-char-b');
+  const outSel = document.getElementById(isA ? 'cp-outfit-a' : 'cp-outfit-b');
+  if (!charSel || !outSel) return;
+  const prev = outSel.value;
+  const names = coupleOutfitNames(coupleCharByName(charSel.value));
+  let html = '<option value="">默认服装</option>';
+  names.forEach(nm => { html += `<option value="${esc(nm)}">${esc(nm)}</option>`; });
+  outSel.innerHTML = html;
+  outSel.value = (prev && names.indexOf(prev) >= 0) ? prev : '';
+}
+// 结果卡片：有图就贴 <img>，没图给 .empty 占位（分区模式没有第一段）
+function coupleShowImage(boxId, src, fallback) {
+  const box = document.getElementById(boxId);
+  if (!box) return;
+  const ok = typeof src === 'string' && /^(data:image\/|https?:\/\/)/i.test(src);
+  if (!ok) {
+    box.innerHTML = `<div class="empty">${esc(fallback || '没有图')}</div>`;
+    return;
+  }
+  box.innerHTML = '';
+  const img = document.createElement('img');
+  img.style.cssText = 'width:100%;border-radius:10px;display:block';
+  img.alt = boxId === 'cp-pass1' ? '第一段（构图）' : '最终图';
+  img.src = src;
+  box.appendChild(img);
+}
+function coupleShowError(msg) {
+  const errBox = document.getElementById('cp-err');
+  const finalBox = document.getElementById('cp-final');
+  if (errBox) { errBox.textContent = '❌ ' + msg; errBox.classList.remove('hidden'); }
+  if (finalBox) finalBox.innerHTML = '<div class="empty text-err">生成失败</div>';
+  // 失败时不要把上一次的构图/提示词留在页面上，免得看成这次的结果
+  const pass1 = document.getElementById('cp-pass1');
+  if (pass1) pass1.innerHTML = '<div class="empty">还没有出图</div>';
+  const pbox = document.getElementById('cp-prompts');
+  if (pbox) { pbox.textContent = ''; pbox.classList.add('hidden'); }
+}
+// 清掉上一次的错误提示（成功加载 / 重新生成时用），错误占位恢复成「还没有出图」
+function coupleClearError() {
+  const errBox = document.getElementById('cp-err');
+  if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
+  const finalBox = document.getElementById('cp-final');
+  if (finalBox && finalBox.querySelector('.text-err')) finalBox.innerHTML = '<div class="empty">还没有出图</div>';
+}
+function renderCoupleResult(d) {
+  const errBox = document.getElementById('cp-err');
+  if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
+  coupleShowImage('cp-pass1', d.pass1, '分区模式无第一段');
+  coupleShowImage('cp-final', d.final, '接口没有返回最终图');
+  const strat = d.strategy_used || '—';
+  const elapsed = (typeof d.elapsed === 'number') ? d.elapsed.toFixed(1) : (d.elapsed == null ? '—' : d.elapsed);
+  const meta = document.getElementById('cp-meta');
+  if (meta) meta.textContent = `策略=${strat} 耗时=${elapsed}s`;
+  const box = document.getElementById('cp-prompts');
+  if (box) {
+    const lines = [];
+    if (d.prompt_a) lines.push('A · ' + d.prompt_a);
+    if (d.prompt_b) lines.push('B · ' + d.prompt_b);
+    if (lines.length) { box.textContent = lines.join('\n'); box.classList.remove('hidden'); }
+    else { box.textContent = ''; box.classList.add('hidden'); }
+  }
+}
+async function coupleGenerate() {
+  if (state.coupleBusy) return;
+  const val = (id) => { const el = document.getElementById(id); return el ? String(el.value || '') : ''; };
+  const a = val('cp-char-a');
+  const b = val('cp-char-b');
+  const btn = document.getElementById('cp-btn');
+  if (!a || !b) { showToast('请先选择角色 A 和角色 B', 'warn'); return; }
+  // 下拉的 value 是 filename（唯一键）；同时带上角色名方便后端记日志
+  const findChar = (v) => (state.coupleChars || []).find(c => (c.filename || c.name) === v) || {};
+  const ca = findChar(a);
+  const cb = findChar(b);
+  const denoise = Number(val('cp-denoise'));
+  const body = {
+    a: ca.name || a,
+    b: cb.name || b,
+    a_filename: ca.filename || '',
+    b_filename: cb.filename || '',
+    outfit_a: val('cp-outfit-a'),
+    outfit_b: val('cp-outfit-b'),
+    contact: val('cp-contact') || 'none',
+    strategy: val('cp-strategy') || 'auto',
+    scene: val('cp-scene').trim(),
+    denoise: isFinite(denoise) && denoise > 0 ? denoise : 0.75,
+    width: 1216,
+    height: 832,
+  };
+  state.coupleBusy = true;
+  if (btn) { btn.disabled = true; btn.textContent = '生成中…'; }
+  coupleClearError();
+  const meta = document.getElementById('cp-meta');
+  if (meta) meta.textContent = `策略=${body.strategy} 耗时=…s`;
+  const badge = document.getElementById('cp-status');
+  if (badge) badge.textContent = '生成中…';
+  try {
+    const d = await apiPost('/couple/test', body);
+    if (!d || d.ok !== true || d.status === 'error') {
+      throw new Error((d && (d.message || d.error)) || '接口返回异常');
+    }
+    renderCoupleResult(d);
+    renderCoupleStatus();
+  } catch (e) {
+    const msg = (e && e.message) ? e.message : String(e);
+    showToast('生成失败: ' + msg, 'err');
+    coupleShowError(msg);
+    if (meta) meta.textContent = `策略=${body.strategy} 耗时=—s`;
+    renderCoupleStatus();
+  } finally {
+    state.coupleBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = '✨ 生成'; }
+  }
+}
+
+// ============ 启动 ============
+document.addEventListener('DOMContentLoaded', async () => {
+  // 恢复三页各自的卡片/列表偏好（服务端优先），并点亮对应的切换按钮
+  UI_VIEW_TABS.forEach(syncUiViewButtons);
+  await loadUiPrefs();
+  loadCurrentTab();
+});
+</script>
+</body>
+</html>

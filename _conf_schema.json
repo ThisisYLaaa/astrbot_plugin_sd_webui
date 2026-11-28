@@ -1,0 +1,234 @@
+{
+  "sd_url": {
+    "description": "SD WebUI 访问地址",
+    "hint": "例如 http://127.0.0.1:7860",
+    "type": "string",
+    "default": "http://127.0.0.1:7860"
+  },
+  "api_auth": {
+    "description": "API 认证信息（若配置了 --api-auth）",
+    "hint": "格式为 username:password，留空表示无认证",
+    "type": "string",
+    "default": ""
+  },
+  "sd_path": {
+    "description": "SD WebUI Forge-Neo 根目录路径（留空则不启动子进程）",
+    "hint": "Forge-Neo 路径，包含 launch.py 的根目录，按自己的安装位置填写（例如 D:\\sd-webui-forge-neo）",
+    "type": "string",
+    "default": ""
+  },
+  "sd_conda_env": {
+    "description": "Conda 环境名（Forge-Neo 需要 Python 3.13，推荐使用 Conda 环境）",
+    "hint": "例如 sd-webui（使用 conda create -n sd-webui python=3.13 创建）",
+    "type": "string",
+    "default": "sd-webui"
+  },
+  "timeout": {
+    "description": "生图请求超时时间（秒）",
+    "hint": "txt2img/img2img 请求 SD API 的超时时间。注意：还需在 AstrBot 管理面板的 provider_settings 中将 tool_call_timeout 设为不小于此值，否则框架会先超时（默认 120 秒）",
+    "type": "int",
+    "default": 180
+  },
+  "lora_model_dir": {
+    "description": "LoRA 模型保存目录（Civitai 下载的 LoRA 保存到此目录）",
+    "hint": "留空则自动使用 SD 目录下的 models/Lora",
+    "type": "string",
+    "default": ""
+  },
+  "sd_model_dir": {
+    "description": "底模(Checkpoint)保存目录（Civitai 下载的 Checkpoint 保存到此目录）",
+    "hint": "留空则自动使用 SD 目录下的 models/Stable-diffusion",
+    "type": "string",
+    "default": ""
+  },
+  "save_dir": {
+    "description": "图片保存目录（/sd save 命令保存路径）",
+    "hint": "留空则保存到插件 temp/sd_saved/",
+    "type": "string",
+    "default": ""
+  },
+  "allowed_image_dir": {
+    "description": "允许 LLM 读取的图片白名单目录（用于图生图）",
+    "hint": "多个目录用逗号分隔",
+    "type": "string",
+    "default": ""
+  },
+  "tool_require_admin": {
+    "description": "LLM 生图工具（sd_txt2img / sd_img2img / sd_draw）是否仅限 AstrBot 管理员调用",
+    "hint": "开启后只有 AstrBot 配置的管理员(admins_id)才能通过 LLM 调用生图工具；群主/群管理员身份不作为授权依据。仅影响 LLM 工具，不影响 /sd 指令",
+    "type": "bool",
+    "default": true
+  },
+  "register_legacy_tool_aliases": {
+    "description": "同时注册旧版 LLM 工具名别名（过渡兼容）",
+    "hint": "关闭后仅暴露规范的 sd_* 工具名；若历史人格或记忆仍引用旧工具名（如 get_character_lora / switch_sd_checkpoint）可暂时开启",
+    "type": "bool",
+    "default": true
+  },
+  "draw_visual_tone": {
+    "description": "出图基调档位：开启后按柔化档出图（体态更纤细幼小）",
+    "hint": "柔化档生效时：sd_txt2img / sd_img2img 直连 prompt 按词表转换（剥标准档体态词、前置柔化档 tag、清负面里的阻挡词）；sd_draw 写手产出的 plan tag 同样转换；回传 bot 的摘要做措辞柔化。也可用 /sd tone soft|standard 切换",
+    "type": "bool",
+    "default": false
+  },
+  "draw_visual_tone_private": {
+    "description": "出图基调档位对 LLM 隐藏（不让 bot 自己切档）",
+    "hint": "开启时不注册 sd_visual_tone 工具，且 /sd tone 仅管理员可改；关闭后 bot 可通过 sd_visual_tone 工具自行切档。默认开启",
+    "type": "bool",
+    "default": true
+  },
+  "search_nsfw": {
+    "description": "Civitai 搜索默认包含 NSFW 模型",
+    "hint": "Civitai 接口只有显式请求 nsfw=true 才会返回成人模型；开启后 WebUI 搜索默认带上。仍可在搜索框下方临时勾选/取消，命令里用 --sfw 单次关闭",
+    "type": "bool",
+    "default": true
+  },
+  "ui_lora_view": {
+    "description": "LoRA 管理默认视图",
+    "hint": "card=卡片 / list=列表；由 WebUI 工具栏的切换按钮自动维护，一般不用手改",
+    "type": "string",
+    "default": "card",
+    "options": [
+      "card",
+      "list"
+    ]
+  },
+  "ui_updates_view": {
+    "description": "版本检查默认视图",
+    "hint": "card=卡片 / list=列表；由 WebUI 工具栏的切换按钮自动维护，一般不用手改",
+    "type": "string",
+    "default": "list",
+    "options": [
+      "card",
+      "list"
+    ]
+  },
+  "draw_writer_provider_id": {
+    "description": "写手模型（提供商）",
+    "hint": "负责把自然语言需求翻译成触发词。留空则使用当前会话的聊天模型；建议选一个长上下文模型（全量目录约 5 万 token）",
+    "type": "string",
+    "_special": "select_provider"
+  },
+  "draw_writer_prompt_mode": {
+    "description": "写手注入的模型目录规模",
+    "hint": "full=全量详情（约 5 万 token，推荐配合 1M 模型）；compact=精简（约 8 千 token）",
+    "type": "string",
+    "default": "full",
+    "options": [
+      "full",
+      "compact"
+    ]
+  },
+  "draw_nsfw": {
+    "description": "允许画手产出露骨内容（NSFW）",
+    "hint": "开启后写手直接写露骨 tag（不打码、不降级），并自动在负面提示词里加反审查词；关闭则只画 SFW",
+    "type": "bool",
+    "default": true
+  },
+  "draw_default_hires": {
+    "description": "sd_draw 默认开启 hires",
+    "type": "bool",
+    "default": true
+  },
+  "draw_image_max_side": {
+    "description": "回给模型的图片长边（像素）",
+    "hint": "越小越省视觉 token；960 约等于 1k token/张",
+    "type": "int",
+    "default": 960
+  },
+  "draw_max_per_turn": {
+    "description": "单次回复最多生成几张",
+    "hint": "防止模型成功后自己反复重画",
+    "type": "int",
+    "default": 1
+  },
+  "draw_cooldown_s": {
+    "description": "两次生成之间的最小间隔（秒）",
+    "hint": "相同需求的重复调用会直接返回上次结果",
+    "type": "int",
+    "default": 20
+  },
+  "draw_two_shot_mode": {
+    "description": "双人同图策略",
+    "hint": "auto=Illustrious 走分区(需 Forge Couple)、Anima 走两段式；也可强制",
+    "type": "string",
+    "default": "auto",
+    "options": [
+      "auto",
+      "regional",
+      "two_pass"
+    ]
+  },
+  "draw_vision_feedback": {
+    "description": "把生成图回传给模型看",
+    "hint": "关掉则只发给用户；主模型不支持视觉时建议关闭",
+    "type": "bool",
+    "default": true
+  },
+  "hr_fix_enabled": {
+    "description": "默认启用 Hires.fix（高清修复）",
+    "hint": "关闭后 /sd 生图不会发送高清修复参数",
+    "type": "bool",
+    "default": true
+  },
+  "hr_upscaler": {
+    "description": "Hires.fix 放大算法",
+    "hint": "例如 4x-AnimeSharp（需 SD 端已安装该放大模型）",
+    "type": "string",
+    "default": "4x-AnimeSharp"
+  },
+  "hr_scale": {
+    "description": "Hires.fix 放大倍数",
+    "hint": "例如 2.0 表示放大到两倍尺寸",
+    "type": "float",
+    "default": 2.0
+  },
+  "hr_steps": {
+    "description": "Hires.fix 二次采样步数",
+    "hint": "高清修复阶段的采样步数",
+    "type": "int",
+    "default": 12
+  },
+  "hr_denoising_strength": {
+    "description": "Hires.fix 重绘幅度",
+    "hint": "0-1，越大改动越多；常用 0.3~0.5",
+    "type": "float",
+    "default": 0.35
+  },
+  "ai_rewrite_after_download": {
+    "description": "下载完成后自动调用 AI 重写元信息",
+    "hint": "开启：WebUI 下载模型/新版本完成后自动接力 AI 元信息任务（也可在下载按钮选「⬇+AI」强制开启）。关闭则仅在手动点「⬇+AI」或 AI 页触发时执行",
+    "type": "bool",
+    "default": true
+  },
+  "ai_meta_provider_id": {
+    "description": "AI 元信息模型（提供商）",
+    "hint": "负责读写 LoRA/底模元数据。留空则使用当前会话模型；需选择 OpenAI 兼容类型的提供商",
+    "type": "string",
+    "_special": "select_provider"
+  },
+  "ai_meta_max_tokens": {
+    "description": "AI 元信息编写：单轮 max_tokens",
+    "hint": "留空用默认 8192",
+    "type": "int",
+    "default": 0
+  },
+  "ai_meta_system_prompt": {
+    "description": "AI 元信息编写：系统提示词（留空使用内置）",
+    "hint": "修改此字段会覆盖内置提示词；置空则使用内置默认",
+    "type": "string",
+    "default": ""
+  },
+  "replace_old_model": {
+    "description": "下载新版本时替换旧模型文件",
+    "hint": "开启：新版本下载成功即退役同一收藏条目的旧模型文件，目录里同一内容只留一份。关闭：保留旧文件",
+    "type": "bool",
+    "default": true
+  },
+  "keep_old_backup": {
+    "description": "替换旧模型时改为改名备份",
+    "hint": "开启后旧文件改名为 <name>.bak_<时间戳> 而不是删除；仅在“替换旧模型文件”开启时生效",
+    "type": "bool",
+    "default": false
+  }
+}

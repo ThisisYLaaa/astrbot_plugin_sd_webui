@@ -1,0 +1,9 @@
+name: astrbot_plugin_sd_webui
+display_name: SD WebUI Forge-Neo 生图
+desc: 调用本地 SD WebUI Forge-Neo 的 API 生成图片，支持文生图、图生图、LLM 自动调用、Civitai 模型搜索下载
+version: v2.1.0
+author: AstrBot User
+repo: ""
+pages:
+  - name: lora_manager
+    title: LoRA 模型管理

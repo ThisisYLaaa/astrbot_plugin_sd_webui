@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# 本地备份
+*.bak
+*.bak_*
+*.bak-*
+
+# 环境
+.env
+.venv/
+venv/
+
+# AstrBot 运行时在本插件目录生成的数据
+data/
+html_cache/
+
+# 个人 LoRA 库与本地配置（模型清单属于本机资产，不进仓库）
+lora/
+lora_config.json
+
+# 系统
+.DS_Store
+Thumbs.db
