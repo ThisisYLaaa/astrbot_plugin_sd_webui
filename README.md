@@ -27,8 +27,8 @@
   - 旧版 Forge 与原版 SD 也能连（走标准 `/sdapi/v1/*`），高级项按后端能力自动降级；
   - 插件自己拉进程时固定使用 `--nowebui --api --port 7860`，所以 `sd_url` 要与端口一致。
 - Forge-Neo 需要 Python 3.13，建议用独立 conda 环境（如 `conda create -n sd-webui python=3.13`），配置项 `sd_conda_env` 填环境名。
-- **`AutoCivitai` 的 `civ_shared.py`（硬依赖）**：`civitai_shared.py` 在导入期就 `import civ_shared`，没有它插件**整个加载不起来**（AstrBot 日志里会是 `No module named 'civ_shared'` 这类导入错误）。查找路径由 `resolve_autocivitai_dir()` 决定：环境变量 `AUTOCIVITAI_DIR` 优先，其次 AstrBot 数据目录下的候选位置，再退到 `~/AutoCivitai`、`~/AstrBot/AutoCivitai`。把它准备好（或设 `AUTOCIVITAI_DIR`）再启用插件；Civitai 的搜索 / 详情 / 下载 / 版本检查都跑在这个模块上。
-- Python 依赖：`aiohttp`、`pydantic`（AstrBot 自带）；视觉回传另需 `Pillow` 与 `mcp`，缺了会自动降级成纯文本结果。
+- **`civ_shared.py` / `civitai_api.py`（仓库自带，不再需要外部目录）**：`vendor/` 里放了一份快照，`civitai_shared.py` 在导入期按「外部 `AutoCivitai`（`AUTOCIVITAI_DIR` 或自动探测）→ 仓库内 `vendor/`」的顺序加载，所以单独克隆本仓库就能起，不会再有 `No module named 'civ_shared'`。若你本地另有 `AutoCivitai` 目录，它会被优先使用（查找顺序 `AUTOCIVITAI_DIR` → `<AstrBot 环境目录>/AutoCivitai` → `~/AutoCivitai` → `~/AstrBot/AutoCivitai`）；Civitai 的搜索 / 详情 / 下载 / 版本检查都跑在这个模块上。
+- Python 依赖：`aiohttp`、`requests`、`cryptography`、`pydantic`（AstrBot 自带，见 `requirements.txt`）；`playwright` 只有 Civitai 登录自动化那条路径需要。视觉回传另需 `Pillow` 与 `mcp`，缺了会自动降级成纯文本结果。
 
 ## 3. 安装
 
@@ -127,6 +127,7 @@
 |---|---|
 | `data/plugin_data/astrbot_plugin_sd_webui/temp/` | 出图临时文件，`/sd clear` 清理；`/sd save` 从这里复制出去 |
 | `data/plugin_data/astrbot_plugin_sd_webui/local_models.json` | 本地模型索引（`/sd models scan` 写入；若同机装了 `astrbot_plugin_civitai_master` 且有收藏夹，首次会做一次只读种子导入） |
+| `vendor/civ_shared.py`、`vendor/civitai_api.py` | 随仓库发布的 civ_shared 快照（外部 `AutoCivitai` 不在时用它；含 Civitai 原生 API 封装） |
 | `lora/index.json`、`lora/{base,character,style}/*.json` | LoRA / 底模元数据：触发词、服装、适配底模系、推荐参数、画风配方（**不含权重**） |
 | `lora_config.json` | 全局说明、规则、`negative_prompt_reference`、`base_model` 提示、`style_prompts` |
 | `lora_model_dir` / `sd_model_dir` | 真正的 `.safetensors` 权重，不在插件目录里 |
@@ -145,12 +146,12 @@
 - **人格 / 记忆里引用的旧工具名失效**：确认 `register_legacy_tool_aliases` 是开的（默认开）。
 - **bot 画图被拒「仅限 AstrBot 管理员调用」**：`tool_require_admin` 默认开；`/sd auth off` 可关，但只影响 LLM 工具。
 - **`/sd` 指令谁能用**：指令本身没有管理员校验（只有工具受 `tool_require_admin` 管），群里谁都能让显卡开工，按需在平台侧限制。
-- **`/sd civ` 报「civitai_api 模块不可用」**：`civ_shared` 在、但里面的 `civitai_api` 初始化失败（通常是缺 Civitai 的 key 或网络问题）。若连插件都没加载出来，见「前置条件」第二条。
+- **`/sd civ` 报「civitai_api 模块不可用」**：`civ_shared` 在、但里面的 `civitai_api` 初始化失败（通常是缺 Civitai 的 key 或网络问题）。若连插件都没加载出来，见「前置条件」里 civ_shared 那一条。
 - **`/sd civ download`、`/sd fav`**：已移除，只保留提示语；下载与版本检查都在面板「版本检查」页做。
 - **`draw_max_per_turn` 没反应**：这一项在当前版本里没有任何代码读取，属预留键。
 
 ## 8. 已知限制
 
-- 插件目前把 `AutoCivitai` 当**硬依赖**（导入期就 `import civ_shared`），想独立部署必须先准备那份 `civ_shared.py`，否则插件加载失败。
+- Civitai 相关功能跑在仓库自带的 `vendor/civ_shared.py` + `vendor/civitai_api.py` 上（外部 `AutoCivitai` 存在时优先用外部那份）；两份快照与 `astrbot_plugin_civitai_master` 里的完全一致，同一进程里先加载的那份生效，行为等价。
 - 生图默认值来自各底模 JSON 的 `recommended_settings`；自己新加底模时记得补上，否则用内置兜底。
 - 目录里的 `*.bak_*` 是开发期备份文件，不参与运行，可直接删除。

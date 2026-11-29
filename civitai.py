@@ -15,12 +15,18 @@ from astrbot.api import logger
 
 
 def resolve_autocivitai_dir() -> Path:
+    """外部 AutoCivitai 目录（找不到就返回最可能的位置，不保证存在）。"""
     if os.environ.get("AUTOCIVITAI_DIR", "").strip():
         return Path(os.environ["AUTOCIVITAI_DIR"].strip())
     candidates: list[Path] = []
     try:
         from astrbot.core.utils.astrbot_path import get_astrbot_data_path
-        candidates.append(Path(get_astrbot_data_path()) / "其他东西" / "AutoCivitai")
+
+        data_path = Path(get_astrbot_data_path())
+        candidates.append(data_path / "AutoCivitai")
+        # AstrBot 环境根目录下的 AutoCivitai：<env_root>/AutoCivitai
+        candidates.append(data_path.parent / "AutoCivitai")
+        candidates.append(data_path.parent.parent / "AutoCivitai")
     except Exception:
         pass
     candidates.append(Path.home() / "AutoCivitai")
@@ -34,9 +40,27 @@ def resolve_autocivitai_dir() -> Path:
     return candidates[0] if candidates else Path(".")
 
 
-_AUTOCIVITAI_DIR = resolve_autocivitai_dir()
-if str(_AUTOCIVITAI_DIR) not in sys.path:
-    sys.path.insert(0, str(_AUTOCIVITAI_DIR))
+def resolve_civ_shared_dir() -> Path:
+    """`civ_shared.py` / `civitai_api.py` 所在目录。
+
+    外部 AutoCivitai（`AUTOCIVITAI_DIR` 或自动探测）里确实有这个模块时优先用它，
+    否则退回插件自带的 `vendor/` 快照 —— 这样单独装插件也能加载。
+    """
+    ext = resolve_autocivitai_dir()
+    try:
+        if (ext / "civ_shared.py").is_file():
+            return ext
+    except Exception:
+        pass
+    vendored = Path(__file__).resolve().parent / "vendor"
+    if (vendored / "civ_shared.py").is_file():
+        return vendored
+    return ext
+
+
+_CIV_SHARED_DIR = resolve_civ_shared_dir()
+if str(_CIV_SHARED_DIR) not in sys.path:
+    sys.path.insert(0, str(_CIV_SHARED_DIR))
 
 try:
     import importlib

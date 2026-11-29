@@ -1,10 +1,10 @@
 """收藏夹与生态契约薄代理（对齐 `AutoCivitai/civ_shared.py`）。"""
 from __future__ import annotations
 
-from .civitai import resolve_autocivitai_dir
+from .civitai import resolve_civ_shared_dir
 import sys
 
-_d = resolve_autocivitai_dir()
+_d = resolve_civ_shared_dir()
 if str(_d) not in sys.path:
     sys.path.insert(0, str(_d))
 

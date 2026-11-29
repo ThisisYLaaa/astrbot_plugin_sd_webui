@@ -1,0 +1,9 @@
+aiohttp>=3.9.0
+requests>=2.31
+cryptography>=41.0
+pydantic>=2.0
+
+# civ_shared.py / civitai_api.py 已随仓库放在 vendor/，不需要额外安装；
+# 若本地另有 AutoCivitai 目录，可把环境变量 AUTOCIVITAI_DIR 指过去，会优先用那份。
+# playwright 只有 Civitai 登录自动化那条路径需要，不装不影响生图与收藏夹。
+# Pillow / mcp 只在视觉回传（draw_vision_feedback）用，缺了会自动降级成纯文本。
